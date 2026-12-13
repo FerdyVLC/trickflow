@@ -1,0 +1,37 @@
+'use client';
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import { useEvent, useSession } from '@/lib/hooks';
+import { fmtOf } from '@/lib/derive';
+import { PRESETS, formatCode } from '@/lib/scoring';
+import { createCategory } from '@/lib/actions';
+import { EventHeader, EventTabs, Loading, run } from '@/components/ui';
+
+export default function Categories() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const { user } = useSession();
+  const { view: v, error } = useEvent(id);
+  if (!v) return <Loading error={error} />;
+  const cats = v.categories();
+  const isDir = v.roleOf(user?.id) === 'director';
+  async function add() {
+    let cid = '';
+    if (await run(async () => { cid = await createCategory(id, cats.length + 1); })) router.push(`/e/${id}/c/${cid}?tab=formato`);
+  }
+  return (
+    <>
+      <EventHeader v={v} />
+      <main className="wrap">
+        <div className="sec" style={{ marginTop: 0 }}><h2>Categorías</h2>{isDir && <button className="btn y sm" onClick={add}>+ Categoría</button>}</div>
+        {cats.length ? <div className="list">{cats.map(c => (
+          <Link key={c.id} className="item" href={`/e/${id}/c/${c.id}`}>
+            <span><b>{c.name}</b><span className="sub">{PRESETS[c.preset]?.name} · {formatCode(fmtOf(c))} · {v.athletes(c.id).length} riders · {v.rounds(c.id).map(r => r.name).join(' → ')}</span></span>
+            <span aria-hidden="true">›</span>
+          </Link>
+        ))}</div> : <div className="empty card">Aún no hay categorías.</div>}
+      </main>
+      <EventTabs id={id} active="categorias" />
+    </>
+  );
+}

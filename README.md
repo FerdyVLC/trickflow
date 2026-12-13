@@ -1,0 +1,44 @@
+# TrickFlow
+
+App para organizar y juzgar competiciones de deportes urbanos (roller freestyle, scooter, skate, BMX):
+evento → categorías con formato de puntuación → rondas → series → notas de cada juez por run o truco,
+con resultados en vivo.
+
+Stack: **Next.js 16 (App Router) + Supabase (Postgres, Auth, Realtime) + Vercel**.
+
+## Qué incluye
+
+| Parte | Dónde |
+|---|---|
+| Lógica de puntuación (media del panel, excluir alta/baja, aprobación, DNS, mejor run + mejor truco, "Gana por / Necesita", tabla de ronda, progresión, resultado, sorteo en serpiente) | `lib/scoring.ts` + 16 tests en `tests/` |
+| Esquema de base de datos, permisos por rol (RLS), validación de notas, invitaciones, tiempo real | `supabase/migrations/0001_init.sql` |
+| Pruebas de permisos contra Postgres | `supabase/tests/` |
+| Pantallas: eventos, nuevo evento, en vivo, cronograma, categorías (sorteo, riders, tabla de ronda, resultado, formato), hoja de serie, juez (teclado numérico), juez principal, gestión (equipo e invitaciones, ajustes) | `app/` |
+
+Roles: **director** (dueño o invitado como director: configura todo), **juez principal** (inicia y cierra series, aprueba notas, DNS), **juez** (solo puntúa, solo sus notas, solo en series en marcha). El público ve resultados si el evento es público.
+
+## Puesta en marcha
+
+1. Crea un proyecto en [Supabase](https://supabase.com) (el plan gratuito sirve para empezar).
+2. En *SQL Editor*, ejecuta `supabase/migrations/0001_init.sql` (o `supabase db push` con la CLI).
+3. En *Authentication → URL Configuration*, añade como *Redirect URL* `http://localhost:3000/login` y, después, la URL de Vercel `https://TU-APP.vercel.app/login`.
+4. Copia `.env.example` a `.env.local` y rellena `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (*Project Settings → API Keys*).
+5. `npm install` y `npm run dev` → http://localhost:3000
+
+## Despliegue en Vercel
+
+1. Sube este proyecto a un repositorio de GitHub.
+2. En Vercel: *Add New → Project*, importa el repositorio (detecta Next.js solo).
+3. Añade las dos variables de entorno del paso 4 y despliega.
+
+## Comandos
+
+- `npm test`: tests de la lógica de puntuación.
+- `npm run typecheck` y `npm run build`: comprobaciones de tipos y compilación.
+- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después la migración y `supabase/tests/01_rls_checks.sql`.
+
+## Pendiente (siguientes pasos)
+
+- Probar de punta a punta con un proyecto real de Supabase (auth por email y tiempo real).
+- Página de pizarra para pantalla grande, inscripciones online y pagos, rankings de circuito por puntos, exportar resultados a PDF/CSV.
+- Mover el cálculo de resultados oficiales a una función de base de datos para que sea la única fuente de verdad.
