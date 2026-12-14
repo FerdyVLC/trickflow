@@ -42,3 +42,5 @@ Roles: **director** (dueño o invitado como director: configura todo), **juez pr
 - Probar de punta a punta con un proyecto real de Supabase (auth por email y tiempo real).
 - Página de pizarra para pantalla grande, inscripciones online y pagos, rankings de circuito por puntos, exportar resultados a PDF/CSV.
 - Mover el cálculo de resultados oficiales a una función de base de datos para que sea la única fuente de verdad.
+
+- Trickflow
