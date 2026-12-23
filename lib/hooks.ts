@@ -5,13 +5,20 @@ import { supabase } from './supabase';
 import { EventView } from './derive';
 import type { EventBundle } from './types';
 
+// Se recuerdan entre pantallas para que cambiar de pestaña sea instantáneo; al abrir cada una se vuelve a leer todo.
+let lastSession: Session | null | undefined;
+const bundles = new Map<string, EventBundle>();
+
 export function useSession() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
+  const [session, setSession] = useState<Session | null>(lastSession ?? null);
+  const [ready, setReady] = useState(lastSession !== undefined);
   useEffect(() => {
     const sb = supabase();
-    sb.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
+    sb.auth.getSession().then(({ data }) => { lastSession = data.session; setSession(data.session); setReady(true); });
+    const { data } = sb.auth.onAuthStateChange((_e, s) => {
+      if (lastSession !== undefined && lastSession?.user.id !== s?.user.id) bundles.clear();
+      lastSession = s; setSession(s);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
   return { session, user: session?.user ?? null, ready };
@@ -28,7 +35,7 @@ type Key = keyof typeof TABLES;
  * Cada cambio en una tabla recarga solo esa tabla (simple y suficiente para eventos de cientos de notas).
  */
 export function useEvent(eventId: string) {
-  const [bundle, setBundle] = useState<EventBundle | null>(null);
+  const [bundle, setBundle] = useState<EventBundle | null>(() => bundles.get(eventId) ?? null);
   const [error, setError] = useState<string | null>(null);
 
   const loadTable = useCallback(async (k: Key) => {
@@ -41,12 +48,12 @@ export function useEvent(eventId: string) {
     try {
       const { data: event, error } = await supabase().from('events').select('*').eq('id', eventId).maybeSingle();
       if (error) throw error;
-      if (!event) { setError('Evento no encontrado'); return; }
+      if (!event) { bundles.delete(eventId); setBundle(null); setError('Evento no encontrado'); return; }
       const keys = Object.keys(TABLES) as Key[];
       const vals = await Promise.all(keys.map(loadTable));
       const b = { event } as EventBundle;
       keys.forEach((k, i) => { (b as unknown as Record<string, unknown>)[k] = vals[i]; });
-      setBundle(b);
+      setBundle(b); setError(null);
     } catch (e) { setError((e as Error).message); }
   }, [eventId, loadTable]);
 
@@ -61,9 +68,13 @@ export function useEvent(eventId: string) {
     });
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'events', filter: `id=eq.${eventId}` }, () => reload());
     ch.subscribe();
-    return () => { sb.removeChannel(ch); };
+    // Con el móvil bloqueado se pueden perder avisos: al volver a la app se recarga
+    const onShow = () => { if (document.visibilityState === 'visible') reload(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => { document.removeEventListener('visibilitychange', onShow); sb.removeChannel(ch); };
   }, [eventId, reload, loadTable]);
 
+  useEffect(() => { if (bundle) bundles.set(bundle.event.id, bundle); }, [bundle]);
   const view = useMemo(() => (bundle ? new EventView(bundle) : null), [bundle]);
   return { view, error, reload };
 }

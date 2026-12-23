@@ -6,7 +6,8 @@ import { useEvent, useSession } from '@/lib/hooks';
 import { DISCIPLINES, fmtOf, type EventView } from '@/lib/derive';
 import { formatCode } from '@/lib/scoring';
 import { createCategory, deleteEvent, invite, moveCategories, removeMember, updateEvent } from '@/lib/actions';
-import { Confirm, EventHeader, EventTabs, Loading, run } from '@/components/ui';
+import { Confirm, EventHeader, EventTabs, Loading, initials, run } from '@/components/ui';
+import { Icon } from '@/components/icons';
 import type { Role } from '@/lib/types';
 
 const ROLE_LABEL: Record<Role, string> = { judge: 'Juez del panel', head_judge: 'Juez principal', director: 'Director' };
@@ -19,11 +20,11 @@ export default function Admin() {
   const isDir = v.roleOf(user?.id) === 'director';
   return (
     <>
-      <EventHeader v={v} />
+      <EventHeader v={v} title="Gestión" />
       <main className="wrap">
-        <div className="grid2">
-          <Link className="item" href={`/e/${id}/cronograma`}><span><b>Cronograma</b><span className="sub">Orden y horas de todas las series</span></span>›</Link>
-          <Link className="item" href={`/e/${id}/juez`}><span><b>Panel del juez principal</b><span className="sub">Iniciar y cerrar series, aprobar notas, DNS</span></span>›</Link>
+        <div className="group">
+          <Link className="item" href={`/e/${id}/cronograma`}><span className="av"><Icon n="clock" /></span><span className="tx"><b>Cronograma</b><span className="sub">Orden y horas de todas las series</span></span><Icon n="next" /></Link>
+          <Link className="item" href={`/e/${id}/juez`}><span className="av"><Icon n="judge" /></span><span className="tx"><b>Panel del juez principal</b><span className="sub">Iniciar y cerrar series, aprobar notas, DNS</span></span><Icon n="next" /></Link>
         </div>
         {!isDir ? <div className="note" style={{ marginTop: 20 }}>Solo el director del evento puede cambiar la configuración.{!user && <> <Link href={`/login?next=/e/${id}/gestion`}>Entrar</Link></>}</div> : <>
           <Cats v={v} />
@@ -43,13 +44,14 @@ function Cats({ v }: { v: EventView }) {
   const move = (i: number, d: number) => { const ids = cats.map(c => c.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; run(() => moveCategories(ids)); };
   async function add() { let cid = ''; if (await run(async () => { cid = await createCategory(id, cats.length + 1); })) router.push(`/e/${id}/c/${cid}?tab=formato`); }
   return <>
-    <div className="sec"><h2>Categorías</h2><button className="btn y sm" onClick={add}>+ Categoría</button></div>
-    <div className="list">{cats.length ? cats.map((c, i) => (
+    <div className="sec"><h2>Categorías</h2><button className="btn y sm" onClick={add}><Icon n="plus" />Categoría</button></div>
+    {!cats.length && <div className="empty card">Sin categorías.</div>}
+    <div className="group">{cats.map((c, i) => (
       <div key={c.id} className="item">
-        <Link href={`/e/${id}/c/${c.id}`} style={{ textDecoration: 'none' }}><b>{c.name}</b><span className="sub">{v.athletes(c.id).length} riders · {formatCode(fmtOf(c))}</span></Link>
-        <span className="row"><button className="x" aria-label="Subir" disabled={!i} onClick={() => move(i, -1)}>↑</button><button className="x" aria-label="Bajar" disabled={i === cats.length - 1} onClick={() => move(i, 1)}>↓</button></span>
+        <Link className="tx" href={`/e/${id}/c/${c.id}`} style={{ textDecoration: 'none' }}><b>{c.name}</b><span className="sub">{v.athletes(c.id).length} riders · {formatCode(fmtOf(c))}</span></Link>
+        <span className="row" style={{ gap: 0 }}><button className="x" aria-label={`Subir ${c.name}`} disabled={!i} onClick={() => move(i, -1)}><Icon n="up" /></button><button className="x" aria-label={`Bajar ${c.name}`} disabled={i === cats.length - 1} onClick={() => move(i, 1)}><Icon n="down" /></button></span>
       </div>
-    )) : <div className="sub">Sin categorías.</div>}</div>
+    ))}</div>
   </>;
 }
 
@@ -67,18 +69,18 @@ function Team({ v }: { v: EventView }) {
   }
   return <>
     <div className="sec"><h2>Jueces y equipo</h2><span className="sub">{v.panel.length} en el panel</span></div>
-    <div className="list">{v.b.members.map(m => (
-      <div key={m.user_id} className="item"><span><b>{m.display_name || 'Sin nombre'}</b><span className="sub">{ROLE_LABEL[m.role]}</span></span>
-        <button className="x" aria-label={`Quitar ${m.display_name}`} onClick={() => run(() => removeMember(ev.id, m.user_id))}>✕</button></div>
+    <div className="group">{v.b.members.map(m => (
+      <div key={m.user_id} className="item"><span className="av">{initials(m.display_name)}</span><span className="tx"><b>{m.display_name || 'Sin nombre'}</b><span className="sub">{ROLE_LABEL[m.role]}</span></span>
+        <button className="x" aria-label={`Quitar ${m.display_name}`} onClick={() => run(() => removeMember(ev.id, m.user_id))}><Icon n="close" /></button></div>
     ))}</div>
     <form className="card" style={{ marginTop: 12 }} onSubmit={send}>
-      <b>Invitar</b>
+      <h3>Invitar</h3>
       <div className="cols" style={{ marginTop: 8 }}>
-        <input type="text" placeholder="Nombre" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
-        <input type="text" inputMode="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} />
+        <input type="text" aria-label="Nombre" placeholder="Nombre" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
+        <input type="text" inputMode="email" autoCapitalize="none" aria-label="Email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} />
       </div>
       <div className="chips" style={{ marginTop: 8 }}>{(Object.keys(ROLE_LABEL) as Role[]).map(r => <button type="button" key={r} className={`chip${f.role === r ? ' on' : ''}`} onClick={() => setF({ ...f, role: r })}>{ROLE_LABEL[r]}</button>)}</div>
-      <button className="btn y full" style={{ marginTop: 10 }} type="submit">Invitar</button>
+      <button className="btn y full" style={{ marginTop: 14 }} type="submit">Invitar</button>
       <p className="hint" style={{ marginTop: 8 }}>Comparte el enlace del evento. Cada juez entra con su email y la pestaña Juez le muestra la serie en marcha.</p>
     </form>
   </>;
@@ -99,7 +101,8 @@ function Settings({ v }: { v: EventView }) {
   const chk = (k: 'drop_high_low' | 'require_approval' | 'hide_names' | 'published') => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.checked });
   return <>
     <div className="sec"><h2>Datos del evento</h2></div>
-    <label className="f" htmlFor="en" style={{ marginTop: 0 }}>Nombre</label>
+    <div className="card">
+    <label className="f" htmlFor="en">Nombre</label>
     <input id="en" type="text" value={f.name} onChange={txt('name')} />
     <label className="f">Disciplina</label>
     <div className="chips">{DISCIPLINES.map(d => <button key={d} className={`chip${f.discipline === d ? ' on' : ''}`} onClick={() => setF({ ...f, discipline: d })}>{d}</button>)}</div>
@@ -110,15 +113,18 @@ function Settings({ v }: { v: EventView }) {
     </div>
     <label className="f" htmlFor="ep">Lugar</label>
     <input id="ep" type="text" value={f.place} onChange={txt('place')} />
-    <h3 style={{ marginTop: 28 }}>Evaluación</h3>
+    </div>
+    <div className="sec"><h2>Evaluación</h2></div>
+    <div className="card">
     <label className="f">Nota máxima por ride</label>
     <div className="chips">{[10, 100].map(s => <button key={s} className={`chip${f.max_score === s ? ' on' : ''}`} onClick={() => setF({ ...f, max_score: s })}>0 a {s}</button>)}</div>
-    <label className="toggle" style={{ marginTop: 14 }}><input type="checkbox" checked={f.drop_high_low} onChange={chk('drop_high_low')} /> Excluir la nota más alta y la más baja (con 4 jueces o más)</label>
-    <label className="toggle"><input type="checkbox" checked={f.require_approval} onChange={chk('require_approval')} /> El juez principal debe aprobar cada nota antes de que cuente</label>
-    <label className="toggle"><input type="checkbox" checked={f.hide_names} onChange={chk('hide_names')} /> Ocultar los nombres de los riders a los jueces</label>
-    <label className="toggle"><input type="checkbox" checked={f.published} onChange={chk('published')} /> Evento público (cualquiera con el enlace ve resultados)</label>
+    <label className="toggle" style={{ marginTop: 14 }}>Excluir la nota más alta y la más baja (con 4 jueces o más)<input type="checkbox" checked={f.drop_high_low} onChange={chk('drop_high_low')} /></label>
+    <label className="toggle">El juez principal debe aprobar cada nota antes de que cuente<input type="checkbox" checked={f.require_approval} onChange={chk('require_approval')} /></label>
+    <label className="toggle">Ocultar los nombres de los riders a los jueces<input type="checkbox" checked={f.hide_names} onChange={chk('hide_names')} /></label>
+    <label className="toggle">Evento público (cualquiera con el enlace ve resultados)<input type="checkbox" checked={f.published} onChange={chk('published')} /></label>
+    </div>
     <div style={{ marginTop: 22 }}><button className="btn y full" onClick={() => run(() => updateEvent(ev.id, { ...f, starts_on: f.starts_on || null }), 'Evento guardado')}>Guardar cambios</button></div>
-    <button className="btn ghost full" style={{ marginTop: 10, color: 'var(--r)' }} onClick={() => setAsk(true)}>Eliminar evento</button>
+    <button className="btn danger full" style={{ marginTop: 10 }} onClick={() => setAsk(true)}>Eliminar evento</button>
     {ask && <Confirm title="¿Eliminar el evento?" text="Se borran categorías, riders, series y notas. No se puede deshacer." ok="Eliminar" onNo={() => setAsk(false)}
       onYes={async () => { setAsk(false); if (await run(() => deleteEvent(ev.id))) router.push('/'); }} />}
   </>;

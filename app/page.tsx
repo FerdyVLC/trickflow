@@ -3,38 +3,55 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/hooks';
-import { Header } from '@/components/ui';
+import { Header, MainTabs } from '@/components/ui';
+import { Icon } from '@/components/icons';
 import type { EventRow } from '@/lib/types';
+
+let lastEvents: EventRow[] | null = null;
+
+function EventItem({ e, now }: { e: EventRow; now?: boolean }) {
+  const d = e.starts_on ? new Date(e.starts_on + 'T12:00') : null;
+  return (
+    <Link className="item" href={`/e/${e.id}`}>
+      <span className={`date${now ? ' now' : ''}`}>{d ? <><b>{d.getDate()}</b><small>{d.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '')}</small></> : <Icon n="calendar" />}</span>
+      <span className="tx"><b>{e.name}</b><span className="sub">{[e.discipline, e.place, d && d.getFullYear() !== new Date().getFullYear() && d.getFullYear()].filter(Boolean).join(' · ')}</span></span>
+      <Icon n="next" />
+    </Link>
+  );
+}
 
 export default function Home() {
   const { user, ready } = useSession();
-  const [events, setEvents] = useState<EventRow[] | null>(null);
+  const [events, setEvents] = useState<EventRow[] | null>(lastEvents);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     supabase().from('events').select('*').order('starts_on', { ascending: false }).limit(100)
-      .then(({ data, error }) => { if (error) setError(error.message); else setEvents((data ?? []) as EventRow[]); });
+      .then(({ data, error }) => { if (error) setError(error.message); else { lastEvents = (data ?? []) as EventRow[]; setEvents(lastEvents); setError(null); } });
   }, [user?.id]);
+
+  const today = new Date().toLocaleDateString('sv');
+  const groups: [string, EventRow[]][] = events ? [
+    ['Hoy', events.filter(e => e.starts_on === today)],
+    ['Próximos', events.filter(e => !e.starts_on || e.starts_on > today).reverse()],
+    ['Anteriores', events.filter(e => e.starts_on && e.starts_on < today)],
+  ] : [];
 
   return (
     <>
-      <Header title="Juzga, puntúa y publica en vivo"
-        sub="Eventos de roller freestyle, scooter y skate: categorías, rondas, series, jueces desde el móvil y resultados al momento."
-        right={ready && (user ? <button className="btn ghost sm" onClick={() => supabase().auth.signOut()}>Salir</button> : <Link href="/login">Entrar</Link>)} />
+      <Header title="Eventos" right={ready && !user && <Link className="btn sm" href="/login">Entrar</Link>} />
       <main className="wrap">
-        <div className="bar"><Link className="btn y" href={user ? '/nuevo' : '/login?next=/nuevo'}>+ Nuevo evento</Link></div>
-        <div className="sec"><h2>Eventos</h2></div>
-        {error && <p className="err">{error}</p>}
-        {!events ? <p className="sub">Cargando…</p> : events.length === 0 ? (
-          <div className="empty card"><h3>Aún no hay eventos</h3>Crea el primero para empezar.</div>
-        ) : (
-          <div className="list">{events.map(e => (
-            <Link key={e.id} className="item" href={`/e/${e.id}`}>
-              <span><b>{e.name}</b><span className="sub">{[e.discipline, e.starts_on && new Date(e.starts_on + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }), e.place].filter(Boolean).join(' · ')}</span></span>
-              <span aria-hidden="true">›</span>
-            </Link>
-          ))}</div>
-        )}
+        {error && <p className="err" role="alert">{error}</p>}
+        {!events ? !error && <div className="list" role="status" aria-label="Cargando">{[0, 1, 2, 3].map(i => <div key={i} className="sk" style={{ height: 78 }} />)}</div> : events.length === 0 ? (
+          <div className="empty card"><Icon n="trophy" /><h3>Aún no hay eventos</h3>Crea el primero, invita a los jueces y publica los resultados en vivo.<br />
+            <Link className="btn y" href={user ? '/nuevo' : '/login?next=/nuevo'}><Icon n="plus" />Crear evento</Link></div>
+        ) : groups.filter(([, l]) => l.length).map(([name, l]) => (
+          <section key={name}>
+            <div className="sec"><h2>{name}</h2></div>
+            <div className="group">{l.map(e => <EventItem key={e.id} e={e} now={name === 'Hoy'} />)}</div>
+          </section>
+        ))}
       </main>
+      <MainTabs active="eventos" />
     </>
   );
 }

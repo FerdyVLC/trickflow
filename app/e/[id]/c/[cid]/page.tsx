@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { fmt2, fmtOf, type EventView } from '@/lib/derive';
@@ -9,6 +9,7 @@ import {
   addAthletes, clearDraw, deleteCategory, drawFirstRound, drawNextRound, removeAthlete, reorderAthletes, saveCategory, type CategoryDraft,
 } from '@/lib/actions';
 import { Badge, Confirm, EventTabs, Header, HeatRows, Loading, run } from '@/components/ui';
+import { Icon } from '@/components/icons';
 import type { CategoryRow } from '@/lib/types';
 
 type Tab = 'sorteo' | 'riders' | 'ronda' | 'resultado' | 'formato';
@@ -18,8 +19,15 @@ function CategoryPage() {
   const { id, cid } = useParams<{ id: string; cid: string }>();
   const params = useSearchParams();
   const [tab, setTab] = useState<Tab>((params.get('tab') as Tab) || 'sorteo');
+  const strip = useRef<HTMLDivElement>(null);
   const { user } = useSession();
   const { view: v, error } = useEvent(id);
+  const loaded = !!v;
+  // Deja a la vista la pestaña elegida cuando no caben todas
+  useEffect(() => {
+    const s = strip.current, on = s?.querySelector<HTMLElement>('.on');
+    if (s && on) s.scrollLeft = on.offsetLeft - (s.clientWidth - on.offsetWidth) / 2;
+  }, [tab, loaded]);
   if (!v) return <Loading error={error} />;
   const c = v.category(cid);
   if (!c) return <Loading error="Categoría no encontrada" />;
@@ -27,9 +35,9 @@ function CategoryPage() {
   const tabs = TABS.filter(([k]) => isDir || k !== 'formato');
   return (
     <>
-      <Header title={c.name} sub={`${v.b.event.name} · ${PRESETS[c.preset]?.name} · ${formatCode(fmtOf(c))}`} back={`/e/${id}/categorias`} />
+      <Header title={c.name} bar={v.b.event.name} sub={`${PRESETS[c.preset]?.name} · ${formatCode(fmtOf(c))}`} back={`/e/${id}/categorias`} />
       <main className="wrap">
-        <div className="subtabs">{tabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>)}</div>
+        <div className="subtabs" ref={strip}>{tabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
         {tab === 'sorteo' && <Draw v={v} c={c} isDir={isDir} />}
         {tab === 'riders' && <Riders v={v} c={c} isDir={isDir} />}
         {tab === 'ronda' && <RoundTable v={v} c={c} />}
@@ -46,9 +54,9 @@ function Draw({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean })
   const hs = v.heats(c.id), rounds = v.rounds(c.id), aths = v.athletes(c.id);
   const id = v.b.event.id;
   if (!hs.length) return (
-    <div className="empty card"><h3>Sin sorteo</h3>
+    <div className="empty card"><Icon n="list" /><h3>Sin sorteo</h3>
       {aths.length ? `${aths.length} riders apuntados. Se reparten en series de hasta ${rounds[0]?.heat_size} para la ${rounds[0]?.name}.` : 'Primero apunta riders en la pestaña Riders.'}
-      {isDir && <div className="bar" style={{ justifyContent: 'center' }}>
+      {isDir && <div className="bar" style={{ justifyContent: 'center', marginBottom: 0 }}>
         <button className="btn y" disabled={!aths.length} onClick={() => run(() => drawFirstRound(v, c, false), 'Sorteo generado')}>Generar sorteo (orden de inscripción)</button>
         <button className="btn ghost" disabled={!aths.length} onClick={() => run(() => drawFirstRound(v, c, true), 'Sorteo generado')}>Sorteo aleatorio</button>
       </div>}
@@ -75,7 +83,7 @@ function Draw({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean })
               <Link key={h.id} className={`heat${h.status === 'live' ? ' live' : ''}`} href={`/e/${id}/s/${h.id}`}>
                 <div className="hh"><b>{v.heatName(h)}</b><Badge status={h.status} heat /></div>
                 <HeatRows v={v} heat={h} />
-                <div className="mini" style={{ marginTop: 6 }}>Ver hoja de la serie ›</div>
+                <div className="more">Ver hoja de la serie<Icon n="next" /></div>
               </Link>
             )) : <div className="card sub">Se genera con los clasificados de la ronda anterior.</div>}</div>
           </div>
@@ -103,23 +111,23 @@ function Riders({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean 
   return (
     <>
       {isDir && <form className="card" onSubmit={addOne}>
-        <label className="f" htmlFor="an" style={{ marginTop: 0 }}>Añadir rider</label>
-        <div className="cols">
+        <label className="f" htmlFor="an">Añadir rider</label>
+        <div className="cols wide">
           <input id="an" type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Nombre y apellidos" />
-          <input type="text" value={club} onChange={e => setClub(e.target.value)} placeholder="Club o ciudad (opcional)" />
+          <input type="text" aria-label="Club o ciudad" value={club} onChange={e => setClub(e.target.value)} placeholder="Club o ciudad (opcional)" />
         </div>
         <button className="btn y full" style={{ marginTop: 10 }} type="submit">Añadir</button>
-        <details style={{ marginTop: 12 }}><summary style={{ cursor: 'pointer', fontWeight: 700, minHeight: 44, display: 'flex', alignItems: 'center' }}>Pegar una lista de riders</summary>
+        <details style={{ marginTop: 12 }}><summary style={{ cursor: 'pointer', fontWeight: 600, minHeight: 44, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="plus" />Pegar una lista de riders</summary>
           <p className="hint" style={{ marginTop: 6 }}>Uno por línea. Lo que vaya detrás de una coma se guarda como club.</p>
-          <textarea value={bulk} onChange={e => setBulk(e.target.value)} placeholder={'Lucía Ferrer, Valencia\nPablo Ruiz, Alicante'} />
+          <textarea aria-label="Lista de riders" value={bulk} onChange={e => setBulk(e.target.value)} placeholder={'Lucía Ferrer, Valencia\nPablo Ruiz, Alicante'} />
           <button type="button" className="btn ghost full" style={{ marginTop: 8 }} onClick={addBulk}>Añadir lista</button>
         </details>
       </form>}
       {isDir && locked && <div className="note">El sorteo ya está hecho. Los riders que añadas ahora no entran en las series hasta que rehagas el sorteo.</div>}
       <div className="sec"><h3>{as.length} riders</h3>{isDir && as.length > 1 && !locked && <button className="btn ghost sm" onClick={() => run(() => reorderAthletes(as.map(a => [Math.random(), a.id] as const).sort((x, y) => x[0] - y[0]).map(x => x[1])))}>Mezclar orden</button>}</div>
-      <div className="list">{as.map((a, i) => (
-        <div key={a.id} className="item"><span><b>{i + 1}. {a.name}</b>{a.club && <span className="sub">{a.club}</span>}</span>
-          {isDir && <button className="x" aria-label={`Quitar ${a.name}`} onClick={() => setDel(a.id)}>✕</button>}</div>
+      <div className="group">{as.map((a, i) => (
+        <div key={a.id} className="item"><span className="av">{i + 1}</span><span className="tx"><b>{a.name}</b>{a.club && <span className="sub">{a.club}</span>}</span>
+          {isDir && <button className="x" aria-label={`Quitar ${a.name}`} onClick={() => setDel(a.id)}><Icon n="close" /></button>}</div>
       ))}</div>
       {del && <Confirm title={`¿Quitar a ${v.athleteName(del)}?`} text="Se borran también sus notas." ok="Quitar" onNo={() => setDel(null)} onYes={() => { const x = del; setDel(null); run(() => removeAthlete(x)); }} />}
     </>
@@ -128,7 +136,7 @@ function Riders({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean 
 
 function RoundTable({ v, c }: { v: EventView; c: CategoryRow }) {
   const rounds = v.rounds(c.id);
-  if (!v.heats(c.id).length) return <div className="empty card">Aún no hay series.</div>;
+  if (!v.heats(c.id).length) return <div className="empty card"><Icon n="list" />Aún no hay series.</div>;
   return <>{rounds.map(r => {
     const rows = v.roundRanking(c.id, r.idx);
     if (!rows.length) return null;
@@ -136,9 +144,9 @@ function RoundTable({ v, c }: { v: EventView; c: CategoryRow }) {
     return (
       <div key={r.id}>
         <div className="sec"><h3>{r.name}</h3>{adv > 0 && <span className="sub">Pasan los {adv} primeros de la ronda</span>}</div>
-        <div className="list">{rows.map(x => (
-          <div key={x.athleteId} className="rk"><div className="pos">{x.hasScores ? x.roundPosition : '–'}</div>
-            <div><b>{v.athleteName(x.athleteId)}</b><div className="sub">{v.heatName(v.b.heats.find(h => h.id === x.heatId)!)}{adv > 0 && x.hasScores && x.roundPosition <= adv && <> · <b style={{ color: 'var(--g)' }}>Clasifica</b></>}</div></div>
+        <div className="group">{rows.map(x => (
+          <div key={x.athleteId} className={`rk${adv === 0 && x.hasScores ? ` p${x.roundPosition}` : ''}`}><div className="pos">{x.hasScores ? x.roundPosition : '–'}</div>
+            <div><b>{v.athleteName(x.athleteId)}</b><div className="sub">{v.heatName(v.b.heats.find(h => h.id === x.heatId)!)}{adv > 0 && x.hasScores && x.roundPosition <= adv && <> · <b className="ok">Clasifica</b></>}</div></div>
             <div className="tot">{x.hasScores ? fmt2(x.total) : '–'}</div></div>
         ))}</div>
       </div>
@@ -148,16 +156,16 @@ function RoundTable({ v, c }: { v: EventView; c: CategoryRow }) {
 
 function Result({ v, c }: { v: EventView; c: CategoryRow }) {
   const res = v.result(c.id);
-  if (!res.length) return <div className="empty card">Los resultados aparecen en cuanto haya notas.</div>;
+  if (!res.length) return <div className="empty card"><Icon n="trophy" />Los resultados aparecen en cuanto haya notas.</div>;
   const rounds = v.rounds(c.id), hs = v.heats(c.id);
   const fin = hs.some(h => v.roundIdx(h) === rounds.length - 1) && hs.every(h => h.status === 'done');
   return (
     <>
       <p className="sub">{fin ? 'Resultado final.' : 'Resultado provisional: la competición sigue en curso.'} Se ordena por la ronda más avanzada que alcanzó cada rider y después por nota.</p>
-      <div className="list">{res.map(r => {
+      <div className="group">{res.map(r => {
         const a = v.athlete(r.athleteId);
         return (
-          <div key={r.athleteId} className={`rk p${r.finalPosition}`}><div className="pos">{r.finalPosition}</div>
+          <div key={r.athleteId} className={`rk${r.hasScores ? ` p${r.finalPosition}` : ''}`}><div className="pos">{r.finalPosition}</div>
             <div><b>{a?.name}</b><div className="sub">{[a?.club, rounds[r.roundIdx]?.name].filter(Boolean).join(' · ')}</div></div>
             <div className="tot">{r.hasScores ? fmt2(r.total) : '–'}</div></div>
         );
@@ -187,7 +195,8 @@ function FormatForm({ v, c }: { v: EventView; c: CategoryRow }) {
   return (
     <>
       {locked && <div className="note">Ya hay sorteo. Cambiar el formato recalcula todas las notas; cambiar rondas solo afecta a las que aún no se han generado.</div>}
-      <label className="f" htmlFor="cn" style={{ marginTop: 0 }}>Nombre de la categoría</label>
+      <div className="card">
+      <label className="f" htmlFor="cn">Nombre de la categoría</label>
       <input id="cn" type="text" value={d.name} onChange={e => setD({ ...d, name: e.target.value })} placeholder="Ej. Absoluta masculino" />
       <label className="f">Formato de puntuación</label>
       <div className="chips">{(Object.keys(PRESETS) as PresetKey[]).map(k => (
@@ -200,21 +209,24 @@ function FormatForm({ v, c }: { v: EventView; c: CategoryRow }) {
         <div><label htmlFor="ct">Trucos que cuentan</label><input id="ct" type="number" min={0} max={10} value={d.count_tricks} onChange={num('count_tricks')} /></div>
         <div><label htmlFor="hm">Duración serie (min)</label><input id="hm" type="number" min={1} max={120} value={d.heat_minutes} onChange={num('heat_minutes')} /></div>
       </div>
-      <label className="f">Rondas</label>
+      </div>
+      <div className="sec"><h2>Rondas</h2></div>
+      <div className="card">
       <p className="hint">De la primera a la final. «Pasan» es cuántos riders clasifican a la siguiente ronda según la tabla de la ronda.</p>
       {d.rounds.map((r, i) => (
         <div key={i} className="rnd">
-          <div className="row" style={{ justifyContent: 'space-between' }}><b>Ronda {i + 1}</b>{d.rounds.length > 1 && <button className="x" aria-label="Quitar ronda" onClick={() => setD({ ...d, rounds: d.rounds.filter((_, j) => j !== i) })}>✕</button>}</div>
+          <div className="row" style={{ justifyContent: 'space-between' }}><b>Ronda {i + 1}</b>{d.rounds.length > 1 && <button className="x" aria-label="Quitar ronda" onClick={() => setD({ ...d, rounds: d.rounds.filter((_, j) => j !== i) })}><Icon n="close" /></button>}</div>
           <div className="cols">
-            <div><label>Nombre</label><input type="text" value={r.name} onChange={e => setRound(i, 'name', e.target.value)} /></div>
-            <div><label>Riders por serie</label><input type="number" min={1} max={60} value={r.heat_size} onChange={e => setRound(i, 'heat_size', e.target.value)} /></div>
-            {i < d.rounds.length - 1 && <div><label>Pasan</label><input type="number" min={1} max={99} value={r.advance} onChange={e => setRound(i, 'advance', e.target.value)} /></div>}
+            <div><label>Nombre</label><input type="text" aria-label={`Nombre de la ronda ${i + 1}`} value={r.name} onChange={e => setRound(i, 'name', e.target.value)} /></div>
+            <div><label>Riders por serie</label><input type="number" aria-label={`Riders por serie, ronda ${i + 1}`} min={1} max={60} value={r.heat_size} onChange={e => setRound(i, 'heat_size', e.target.value)} /></div>
+            {i < d.rounds.length - 1 && <div><label>Pasan</label><input type="number" aria-label={`Pasan de la ronda ${i + 1}`} min={1} max={99} value={r.advance} onChange={e => setRound(i, 'advance', e.target.value)} /></div>}
           </div>
         </div>
       ))}
-      <button className="btn ghost full" onClick={() => setD({ ...d, rounds: [{ name: d.rounds.length === 1 ? 'Semifinal' : 'Clasificatoria', heat_size: 8, advance: 8 }, ...d.rounds] })}>+ Añadir ronda previa</button>
+      <button className="btn ghost full" onClick={() => setD({ ...d, rounds: [{ name: d.rounds.length === 1 ? 'Semifinal' : 'Clasificatoria', heat_size: 8, advance: 8 }, ...d.rounds] })}><Icon n="plus" />Añadir ronda previa</button>
+      </div>
       <div style={{ marginTop: 20 }}><button className="btn y full" onClick={save}>Guardar categoría</button></div>
-      <button className="btn ghost full" style={{ marginTop: 10, color: 'var(--r)' }} onClick={() => setAsk(true)}>Eliminar categoría</button>
+      <button className="btn danger full" style={{ marginTop: 10 }} onClick={() => setAsk(true)}>Eliminar categoría</button>
       {ask && <Confirm title="¿Eliminar la categoría?" text="Se borran sus riders, series y notas." ok="Eliminar" onNo={() => setAsk(false)}
         onYes={async () => { setAsk(false); if (await run(() => deleteCategory(c.id))) router.push(`/e/${c.event_id}/categorias`); }} />}
     </>

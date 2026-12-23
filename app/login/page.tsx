@@ -3,7 +3,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/hooks';
-import { Header } from '@/components/ui';
+import { Header, Logo } from '@/components/ui';
 
 type Mode = 'login' | 'signup' | 'link' | 'forgot' | 'newpass';
 
@@ -74,37 +74,38 @@ function LoginForm() {
   const title = { newpass: 'Elige tu nueva contraseña', forgot: 'Recuperar contraseña', link: 'Entrar con un enlace' } as Partial<Record<Mode, string>>;
 
   return (
-    <main className="wrap"><div className="authbox card">
+    <main className="wrap"><div className="authbox">
+      <div className="authlogo"><Logo /><h1>{title[mode] ?? (mode === 'signup' ? 'Crea tu cuenta' : 'Entra en TrickFlow')}</h1></div>
+      <div className="card">
       {(mode === 'login' || mode === 'signup') && (
-        <div className="subtabs">
+        <div className="seg">
           <button type="button" className={mode === 'login' ? 'on' : ''} onClick={() => go('login')}>Entrar</button>
           <button type="button" className={mode === 'signup' ? 'on' : ''} onClick={() => go('signup')}>Crear cuenta</button>
         </div>
       )}
-      {title[mode] && <h3 style={{ marginBottom: 8 }}>{title[mode]}</h3>}
       <form onSubmit={submit}>
         {mode !== 'newpass' && <>
           <label className="f" htmlFor="email" style={{ marginTop: 0 }}>Tu email</label>
-          <input id="email" type="text" inputMode="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@club.es" required />
+          <input id="email" type="text" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@club.es" required />
         </>}
         {needsPass && <>
           <label className="f" htmlFor="pw">{mode === 'login' ? 'Contraseña' : 'Contraseña (mínimo 6 caracteres)'}</label>
           <input id="pw" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} required minLength={6} />
         </>}
         {mode === 'signup' && <p className="hint" style={{ marginTop: 8 }}>Si eres juez, usa el email con el que el director te invitó y entrarás directamente en su evento.</p>}
-        {error && <p className="err">{error}</p>}
-        {info && <p className="note">{info}</p>}
-        <button className="btn y full" type="submit" disabled={busy} style={{ marginTop: 12 }}>{busy ? '…' : label}</button>
+        {error && <p className="err" role="alert" style={{ marginTop: 14 }}>{error}</p>}
+        {info && <p className="note" role="status">{info}</p>}
+        <button className="btn y full" type="submit" disabled={busy} style={{ marginTop: 18 }}>{busy ? 'Un momento…' : label}</button>
       </form>
       <p className="hint" style={{ marginTop: 14, textAlign: 'center' }}>
-        {mode === 'login' && <><button type="button" className="lnk" onClick={() => go('forgot')}>¿Olvidaste la contraseña?</button> · <button type="button" className="lnk" onClick={() => go('link')}>Entrar con un enlace por email</button></>}
+        {mode === 'login' && <><button type="button" className="lnk" onClick={() => go('forgot')}>¿Olvidaste la contraseña?</button><br /><button type="button" className="lnk" onClick={() => go('link')}>Entrar con un enlace por email</button></>}
         {(mode === 'link' || mode === 'forgot' || mode === 'signup') && <button type="button" className="lnk" onClick={() => go('login')}>Volver a entrar con contraseña</button>}
       </p>
-      {mode === 'login' && <p className="hint" style={{ textAlign: 'center' }}>La sesión queda abierta en este dispositivo hasta que pulses «Salir».</p>}
-    </div></main>
+      {mode === 'login' && <p className="hint" style={{ textAlign: 'center' }}>La sesión queda abierta en este dispositivo hasta que pulses «Salir» en Cuenta.</p>}
+    </div></div></main>
   );
 }
 
 export default function Login() {
-  return <><Header title="Entrar" back="/" /><Suspense><LoginForm /></Suspense></>;
+  return <><Header back="/" /><Suspense><LoginForm /></Suspense></>;
 }
