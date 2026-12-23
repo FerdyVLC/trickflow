@@ -6,6 +6,7 @@ import { fmtOf } from '@/lib/derive';
 import { PRESETS, formatCode } from '@/lib/scoring';
 import { createCategory } from '@/lib/actions';
 import { EventHeader, EventTabs, Loading, run } from '@/components/ui';
+import { Icon } from '@/components/icons';
 
 export default function Categories() {
   const { id } = useParams<{ id: string }>();
@@ -21,15 +22,15 @@ export default function Categories() {
   }
   return (
     <>
-      <EventHeader v={v} />
+      <EventHeader v={v} title="Categorías" />
       <main className="wrap">
-        <div className="sec" style={{ marginTop: 0 }}><h2>Categorías</h2>{isDir && <button className="btn y sm" onClick={add}>+ Categoría</button>}</div>
-        {cats.length ? <div className="list">{cats.map(c => (
+        {isDir && <div className="bar" style={{ marginTop: 0 }}><button className="btn y" onClick={add}><Icon n="plus" />Nueva categoría</button></div>}
+        {cats.length ? <div className="group">{cats.map(c => (
           <Link key={c.id} className="item" href={`/e/${id}/c/${c.id}`}>
-            <span><b>{c.name}</b><span className="sub">{PRESETS[c.preset]?.name} · {formatCode(fmtOf(c))} · {v.athletes(c.id).length} riders · {v.rounds(c.id).map(r => r.name).join(' → ')}</span></span>
-            <span aria-hidden="true">›</span>
+            <span className="tx"><b>{c.name}</b><span className="sub">{PRESETS[c.preset]?.name} · {formatCode(fmtOf(c))} · {v.athletes(c.id).length} riders · {v.rounds(c.id).map(r => r.name).join(' → ')}</span></span>
+            <Icon n="next" />
           </Link>
-        ))}</div> : <div className="empty card">Aún no hay categorías.</div>}
+        ))}</div> : <div className="empty card"><Icon n="list" />Aún no hay categorías.</div>}
       </main>
       <EventTabs id={id} active="categorias" />
     </>

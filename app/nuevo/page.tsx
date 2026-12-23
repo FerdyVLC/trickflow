@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/lib/hooks';
 import { createEvent } from '@/lib/actions';
-import { Header, run } from '@/components/ui';
+import { Header, MainTabs, run } from '@/components/ui';
 
 import { DISCIPLINES } from '@/lib/derive';
 
@@ -23,8 +23,9 @@ export default function NewEvent() {
 
   return (
     <>
-      <Header title="Nuevo evento" sub="Después invitarás a los jueces y crearás las categorías." back="/" />
+      <Header title="Nuevo evento" sub="Después invitarás a los jueces y crearás las categorías." />
       <main className="wrap">
+        <div className="card">
         <label className="f" htmlFor="n">Nombre del evento</label>
         <input id="n" type="text" value={f.name} onChange={set('name')} placeholder="Ej. Campeonato autonómico de Scooter - Street" />
         <label className="f">Disciplina</label>
@@ -38,7 +39,9 @@ export default function NewEvent() {
         <label className="f">Nota máxima por ride</label>
         <div className="chips">{[10, 100].map(s => <button key={s} className={`chip${f.max_score === s ? ' on' : ''}`} onClick={() => setF({ ...f, max_score: s })}>0 a {s}</button>)}</div>
         <div style={{ marginTop: 22 }}><button className="btn y full" onClick={save}>Crear evento</button></div>
+        </div>
       </main>
+      <MainTabs active="nuevo" />
     </>
   );
 }

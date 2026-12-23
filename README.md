@@ -13,7 +13,8 @@ Stack: **Next.js 16 (App Router) + Supabase (Postgres, Auth, Realtime) + Vercel*
 | Lógica de puntuación (media del panel, excluir alta/baja, aprobación, DNS, mejor run + mejor truco, "Gana por / Necesita", tabla de ronda, progresión, resultado, sorteo en serpiente) | `lib/scoring.ts` + 16 tests en `tests/` |
 | Esquema de base de datos, permisos por rol (RLS), validación de notas, invitaciones, tiempo real | `supabase/migrations/0001_init.sql` |
 | Pruebas de permisos contra Postgres | `supabase/tests/` |
-| Pantallas: eventos, nuevo evento, en vivo, cronograma, categorías (sorteo, riders, tabla de ronda, resultado, formato), hoja de serie, juez (teclado numérico), juez principal, gestión (equipo e invitaciones, ajustes) | `app/` |
+| Pantallas: eventos, nuevo evento, en vivo, cronograma, categorías (sorteo, riders, tabla de ronda, resultado, formato), hoja de serie, juez (teclado numérico), juez principal, gestión (equipo e invitaciones, ajustes), cuenta | `app/` |
+| Sistema visual (colores, navegación, tarjetas), iconos y app instalable en el móvil | `app/globals.css`, `components/icons.tsx`, `app/manifest.ts` |
 
 Roles: **director** (dueño o invitado como director: configura todo), **juez principal** (inicia y cierra series, aprueba notas, DNS), **juez** (solo puntúa, solo sus notas, solo en series en marcha). El público ve resultados si el evento es público.
 
