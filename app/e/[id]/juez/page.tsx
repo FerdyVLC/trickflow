@@ -22,7 +22,7 @@ function JudgePage() {
   else if (role === 'judge') body = <Judge v={v} judgeId={user.id} />;
   else if (role === 'head_judge' || role === 'director') body = <HeadJudge v={v} />;
   else body = <div className="empty card"><Icon n="user" /><h3>No estás en el panel de este evento</h3>Pide al director que te invite con el email {user.email}.</div>;
-  return <><EventHeader v={v} title={role === 'judge' ? 'Puntuar' : role ? 'Juez principal' : 'Juez'} /><main className="wrap">{body}</main><EventTabs id={id} active="juez" /></>;
+  return <><EventHeader v={v} title={role === 'judge' ? 'Puntuar' : role ? 'Juez principal' : 'Juez'} /><main className="wrap">{body}</main><EventTabs v={v} active="juez" /></>;
 }
 
 function Judge({ v, judgeId }: { v: EventView; judgeId: string }) {

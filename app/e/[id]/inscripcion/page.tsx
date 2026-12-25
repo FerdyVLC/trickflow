@@ -26,7 +26,7 @@ function Register() {
           : st === 'open' ? <Form v={v} />
             : <div className="empty card"><Icon n="calendar" /><h3>{st === 'soon' ? 'La inscripción aún no está abierta' : 'La inscripción está cerrada'}</h3>{st === 'soon' ? `Se abre el ${when(ev.reg_opens_at!)}.` : 'Si tienes dudas, habla con la organización.'}</div>}
       </main>
-      <EventTabs id={id} active="" />
+      <EventTabs v={v} active="" />
     </>
   );
 }

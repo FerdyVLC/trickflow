@@ -31,7 +31,7 @@ export default function HeatPage() {
         <OnTrack v={v} h={h} name={role === 'judge' ? hidden : undefined} />
         <HeatSheet v={v} h={h} pending={!!role} />
       </main>
-      <EventTabs id={id} active="" />
+      <EventTabs v={v} active="" />
     </>
   );
 }

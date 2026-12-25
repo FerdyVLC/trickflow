@@ -37,7 +37,7 @@ export default function Rider() {
             <div className="tot">{r?.out ? <span className="out">{OUT_LABEL[r.out]}</span> : r?.position ? fmt2(Number(r.total)) : ''}</div></Link>); })}</div>
         {isOwner && <Manage key={rider.id} rider={rider} entries={entries} onChange={load} />}
       </main>
-      <MainTabs active={isOwner ? 'cuenta' : 'rankings'} />
+      <MainTabs active={isOwner ? 'riders' : 'rankings'} />
     </>
   );
 }

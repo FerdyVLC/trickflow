@@ -23,7 +23,7 @@ function Circuit() {
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>((params.get('tab') as Tab) || 'ranking');
-  const [cat, setCat] = useState('');
+  const [cat, setCat] = useState(params.get('cat') ?? '');
   const [want, setWant] = useState<boolean | null>(params.get('ver') === 'provisional' || null);
   const [now, setNow] = useState<{ rows: ResultDbRow[]; at: number } | null>(null);
   const load = useCallback(() => loadCircuit(id).then(x => { setD(x); setError(null); }, e => setError((e as Error).message)), [id]);

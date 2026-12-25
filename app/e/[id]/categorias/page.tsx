@@ -31,7 +31,7 @@ export default function Categories() {
           </Link>
         ))}</div> : <div className="empty card"><Icon n="list" />Aún no hay categorías.</div>}
       </main>
-      <EventTabs id={id} active="categorias" />
+      <EventTabs v={v} active="categorias" />
     </>
   );
 }

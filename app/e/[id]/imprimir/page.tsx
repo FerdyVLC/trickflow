@@ -50,7 +50,7 @@ export default function Print() {
           {doc === 'resultados' && cats.map(c => <section key={c.id} className="pg"><Head v={v} title={c.name} sub={v.finished(c.id) ? 'Resultado final' : v.heats(c.id).length ? `Resultado provisional · ${when(new Date().toISOString())}` : 'Resultados'} /><Results v={v} c={c} /></section>)}
         </article>
       </main>
-      <EventTabs id={id} active="gestion" />
+      <EventTabs v={v} active="gestion" />
     </>
   );
 }

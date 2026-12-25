@@ -1,7 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { useNow } from '@/lib/hooks';
+import { usePathname } from 'next/navigation';
+import { useNow, useSession } from '@/lib/hooks';
 import { EVENT_LABEL, HEAT_LABEL, fmt2, needText, type EventView } from '@/lib/derive';
 import { OUT_LABEL, type OutStatus } from '@/lib/scoring';
 import type { HeatRow, HeatStatus } from '@/lib/types';
@@ -9,11 +10,13 @@ import { setHeatStatus } from '@/lib/actions';
 import { Icon, type IconName } from './icons';
 import { ShareButton } from './share';
 
+const MARK_T = 'M24.2 14.4L58.5 14.4L55.8 24.1L21.5 24.1zM34.7 24.1L45.2 24.1L38.1 49.6L27.5 49.6z';
+const MARK_LINES = 'M17.6 28.5L30.3 28.5L29.2 32.5L16.5 32.5zM7.3 37.0L28.0 37.0L26.8 41.1L6.1 41.1zM14.6 45.6L25.6 45.6L24.4 49.6L13.4 49.6z';
+/** T inclinada con rayas de velocidad. El mismo dibujo está en app/icon.svg y en los iconos PNG. */
 export const Logo = () => (
-  <svg viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="8" fill="#141414" />
-    <path d="M6 20c5 0 6-10 11-10 3 0 4 3 9 3" stroke="#ffd21f" strokeWidth="3.4" fill="none" strokeLinecap="round" />
-    <circle cx="10" cy="24.5" r="2.2" fill="#ff3b2f" /><circle cx="21" cy="24.5" r="2.2" fill="#ff3b2f" />
+  <svg viewBox="0 0 64 64" aria-hidden="true">
+    <rect width="64" height="64" rx="15" fill="#17201c" />
+    <path d={MARK_T} fill="#3fd68a" /><path d={MARK_LINES} fill="#9fb0a8" />
   </svg>
 );
 
@@ -40,27 +43,38 @@ export function Badge({ status, heat, text }: { status: HeatStatus; heat?: boole
   return <span className={`st ${CLS[status]}`}>{status === 'live' && <span className="dot" />}{text ?? (heat ? HEAT_LABEL[status] : EVENT_LABEL[status])}</span>;
 }
 
-export function Tabs({ items, label }: { items: { href: string; name: string; icon: IconName; on: boolean }[]; label: string }) {
+interface TabItem { href: string; name: string; icon: IconName; on: boolean }
+/** tools: accesos que solo caben en el menú lateral; en el móvil están dentro de Gestión. */
+export function Tabs({ items, tools, label }: { items: TabItem[]; tools?: TabItem[]; label: string }) {
+  const link = (t: TabItem, cls = '') => <Link key={t.href} href={t.href} className={`${cls}${t.on ? ' on' : ''}`} aria-current={t.on ? 'page' : undefined}><span><Icon n={t.icon} /></span>{t.name}</Link>;
   return (
     <nav className="tabs" aria-label={label}>
       <Link href="/" className="logo"><Logo />TrickFlow</Link>
-      {items.map(t => <Link key={t.href} href={t.href} className={t.on ? 'on' : ''} aria-current={t.on ? 'page' : undefined}><span><Icon n={t.icon} /></span>{t.name}</Link>)}
+      {items.map(t => link(t))}
+      {tools && <><span className="tl">Herramientas</span>{tools.map(t => link(t, 'xt'))}</>}
     </nav>
   );
 }
 
-export function EventTabs({ id, active }: { id: string; active: '' | 'categorias' | 'juez' | 'gestion' }) {
+export function EventTabs({ v, active }: { v: EventView; active: '' | 'categorias' | 'juez' | 'gestion' }) {
+  const { user } = useSession();
+  const path = usePathname(), base = `/e/${v.b.event.id}`;
   const t: [typeof active, string, IconName][] = [['', 'En vivo', 'live'], ['categorias', 'Categorías', 'list'], ['juez', 'Juez', 'judge'], ['gestion', 'Gestión', 'settings']];
-  return <Tabs label="Evento" items={t.map(([k, name, icon]) => ({ href: `/e/${id}${k ? '/' + k : ''}`, name, icon, on: active === k }))} />;
+  const tools: [string, string, IconName][] = [...(v.roleOf(user?.id) === 'director' ? [['inscripciones', 'Inscripciones', 'user'] as [string, string, IconName]] : []),
+    ['cronograma', 'Cronograma', 'clock'], ['pizarra', 'Pizarra', 'screen'], ['imprimir', 'Imprimir y exportar', 'download']];
+  return <Tabs label="Evento" items={t.map(([k, name, icon]) => ({ href: `${base}${k ? '/' + k : ''}`, name, icon, on: active === k }))}
+    tools={tools.map(([k, name, icon]) => ({ href: `${base}/${k}`, name, icon, on: path === `${base}/${k}` }))} />;
 }
 
-export function MainTabs({ active }: { active: 'eventos' | 'rankings' | 'nuevo' | 'cuenta' }) {
-  return <Tabs label="Principal" items={[
-    { href: '/', name: 'Eventos', icon: 'calendar', on: active === 'eventos' },
-    { href: '/rankings', name: 'Ligas', icon: 'trophy', on: active === 'rankings' },
-    { href: '/nuevo', name: 'Nuevo', icon: 'plus', on: active === 'nuevo' },
-    { href: '/cuenta', name: 'Cuenta', icon: 'user', on: active === 'cuenta' },
-  ]} />;
+export type MainTab = 'panel' | 'eventos' | 'rankings' | 'riders' | 'cuenta';
+/** Menú principal. Quien no ha entrado solo ve lo público. */
+export function MainTabs({ active }: { active: MainTab }) {
+  const { user, ready } = useSession();
+  const guest = ready && !user;
+  const all: [MainTab, string, string, IconName][] = guest
+    ? [['eventos', '/', 'Eventos', 'calendar'], ['rankings', '/rankings', 'Ligas', 'trophy'], ['cuenta', '/cuenta', 'Cuenta', 'user']]
+    : [['panel', '/', 'Panel', 'home'], ['eventos', '/eventos', 'Eventos', 'calendar'], ['rankings', '/rankings', 'Ligas', 'trophy'], ['riders', '/riders', 'Riders', 'riders'], ['cuenta', '/cuenta', 'Cuenta', 'user']];
+  return <Tabs label="Principal" items={all.map(([k, href, name, icon]) => ({ href, name, icon, on: active === k }))} />;
 }
 
 /** Cabecera de las pantallas de un evento: el nombre va en la barra y la pantalla en el título. */
@@ -68,15 +82,20 @@ export function EventHeader({ v, title, sub, back }: { v: EventView; title?: Rea
   return <Header title={title} sub={sub} bar={v.b.event.name} back={back ?? '/'} right={<ShareButton v={v} />} />;
 }
 
+/** Rayas de velocidad del logo, como fondo de las portadas. */
+export const Speed = () => (
+  <svg className="line" viewBox="0 0 300 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+    <path d="M130 0H300V34H120.500zM196 58H300V92H186.500zM88 116H300V150H78.500zM170 174H300V200H162.700z" fill="#3fd68a" opacity=".13" />
+  </svg>
+);
+
 export function EventHero({ v }: { v: EventView }) {
   const e = v.b.event, hs = v.b.heats;
   const d = e.starts_on ? new Date(e.starts_on + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   const days = 1 + Math.max(0, ...v.plan().map(x => x.day));
   return (
     <section className="hero">
-      <svg className="line" viewBox="0 0 270 170" fill="none" aria-hidden="true">
-        <path d="M10 128c70 0 66-92 134-92 46 0 50 38 140 38" stroke="#ffd21f" strokeWidth="15" strokeLinecap="round" />
-      </svg>
+      <Speed />
       <Badge {...v.stage()} />
       <h1>{e.name}</h1>
       <div className="facts">
@@ -125,12 +144,13 @@ export function HeatRows({ v, heat }: { v: EventView; heat: HeatRow }) {
   ))}</>;
 }
 
-export function Loading({ error }: { error?: string | null }) {
+/** home: pantallas del menú principal, sin flecha de volver. */
+export function Loading({ error, home }: { error?: string | null; home?: boolean }) {
   return (
     <>
-      <Header back="/" bar={error ? 'TrickFlow' : undefined} />
+      <Header back={home ? undefined : '/'} bar={error && !home ? 'TrickFlow' : undefined} />
       <main className="wrap" aria-busy={!error}>
-        {error ? <div className="empty card" role="alert"><h3>No se pudo abrir</h3>{error}<br /><Link className="btn ghost" href="/">Ver eventos</Link></div>
+        {error ? <div className="empty card" role="alert"><h3>No se pudo abrir</h3>{error}<br /><Link className="btn ghost" href="/">Volver al inicio</Link></div>
           : <div className="list" role="status" aria-label="Cargando"><div className="sk" style={{ height: 190 }} />{[0, 1, 2].map(i => <div key={i} className="sk" style={{ height: 72 }} />)}</div>}
       </main>
     </>
