@@ -148,6 +148,14 @@ textarea{padding:12px 14px;min-height:120px}
 .toggle input:checked{background:light-dark(#0f7a4c,#2f9a5c)}.toggle input:checked::after{transform:translateX(20px)}
 summary{list-style:none}summary::-webkit-details-marker{display:none}
 
+/* Apartados de Gestión */
+.ts:not([hidden])>.sec:first-child{margin-top:4px}.ts:not([hidden])+.ts:not([hidden])>.sec:first-child{margin-top:28px}
+.fold>.item{border-radius:0;box-shadow:none}
+.fold>.item>.ic:last-child{transition:transform .15s}.fold>.item[aria-expanded=true]>.ic:last-child{transform:rotate(90deg)}
+.fold>.item[aria-expanded=true] .av{background:var(--y);color:var(--on)}
+.fb{background:var(--bg);padding:14px 12px 18px;border-top:1px solid var(--line)}
+.fb>.sec:first-child{margin-top:0}.fb>.sec:first-child:not(:has(>.btn,>.lnk)),.fb>.sec:first-child>h2{display:none}.fb>.sec:first-child{justify-content:flex-end}
+
 /* Pestañas internas */
 .subtabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:calc(var(--bar) + env(safe-area-inset-top));z-index:4;background:var(--bg);margin:-8px -16px 6px;padding:6px 16px 10px}
 .subtabs::-webkit-scrollbar{display:none}
