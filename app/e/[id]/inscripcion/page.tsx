@@ -93,7 +93,8 @@ function Form({ v }: { v: EventView }) {
         <input id="rc" type="text" maxLength={100} value={d.club} onChange={txt('club')} />
         {dni && <fieldset className="yesno"><legend>¿Tiene DNI español?</legend>
           <div className="row">{[true, false].map(x => <label key={String(x)}><input type="radio" name="dni" required checked={d.spanish_id === x} onChange={() => set({ spanish_id: x })} />{x ? 'Sí' : 'No'}</label>)}</div>
-          <p className="hint" style={{ margin: '4px 0 0' }}>En el ranking oficial solo puntúa quien lo tiene. En el de la competición, todos. No hace falta el número.</p></fieldset>}
+          <p className="hint" style={{ margin: '4px 0 0' }}>En el ranking oficial solo puntúa quien lo tiene. En el de la competición, todos. No hace falta el número.</p>
+          {minor && <div className="note" role="status"><b>Los menores españoles también necesitan el DNI.</b> Si aún no lo tiene, hay que tramitarlo antes de apuntarse.</div>}</fieldset>}
       </div>
       <div className="sec"><h2>Categorías</h2>{max != null && <span className="sub">Máximo {max}</span>}</div>
       <div className="group">{cats.map(({ c, why, left }) => {
