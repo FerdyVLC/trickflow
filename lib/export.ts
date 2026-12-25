@@ -1,0 +1,58 @@
+// Exportación a CSV. Punto y coma, coma decimal y BOM para que Excel en español lo abra bien.
+import type { EventView } from './derive';
+import { OUT_LABEL, rankSubset, rideLabels, rideValue } from './scoring';
+
+type Cell = string | number | null | undefined;
+const num = (x: number) => String(x).replace('.', ',');
+
+export function toCsv(rows: Cell[][]): string {
+  const cell = (x: Cell) => {
+    if (x == null) return '';
+    if (typeof x === 'number') return num(x);
+    // Un texto que empieza como una fórmula se ejecutaría al abrir el archivo
+    const s = /^[=+\-@\t\r]/.test(x) ? `'${x}` : x;
+    return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return '\ufeff' + rows.map(r => r.map(cell).join(';')).join('\r\n') + '\r\n';
+}
+
+export function resultsCsv(v: EventView): string {
+  const rows: Cell[][] = [['Categoría', 'Puesto', 'Rider', 'Club', 'Subcategoría', 'Puesto en su subcategoría', 'Última ronda', 'Total', 'Estado']];
+  for (const c of v.categories()) {
+    const res = v.result(c.id), rounds = v.rounds(c.id);
+    const own = new Map(v.divisions(c.id).flatMap(d => rankSubset(res.filter(r => v.division(r.athleteId) === d))).map(r => [r.athleteId, r.finalPosition]));
+    for (const r of res) {
+      const a = v.athlete(r.athleteId);
+      const scored = r.hasScores && !r.out;
+      rows.push([c.name, scored ? r.finalPosition : null, a?.name, a?.club, a?.division, scored ? own.get(r.athleteId) : null, rounds[r.roundIdx]?.name, scored ? r.total : null, r.out ? OUT_LABEL[r.out] : r.tied ? 'Empate' : null]);
+    }
+  }
+  return toCsv(rows);
+}
+
+export function ridersCsv(v: EventView): string {
+  return toCsv([['Categoría', 'Rider', 'Club', 'Subcategoría'],
+    ...v.categories().flatMap(c => v.athletes(c.id).map(a => [c.name, a.name, a.club, a.division]))]);
+}
+
+/** Una fila por rider y ride, con la nota de cada juez del panel. */
+export function scoresCsv(v: EventView): string {
+  const rows: Cell[][] = [['Categoría', 'Serie', 'Rider', 'Ride', ...v.panel.map(j => j.display_name || 'Juez'), 'Media', 'Cuenta']];
+  for (const c of v.categories()) for (const h of v.heats(c.id)) for (const a of v.heatAthletes(h.id)) {
+    const total = v.total(h, a);
+    for (const l of rideLabels(v.heatFormat(h))) {
+      const rv = rideValue(v.rules, v.idx, h.id, a, l.i);
+      if (!rv) continue;
+      rows.push([c.name, v.heatName(h), v.athleteName(a), l.label, ...v.panel.map(j => v.idx.score(h.id, a, l.i, j.user_id)), rv.dns ? 'DNS' : rv.value, total.counted.has(l.i) && !total.out ? 'Sí' : 'No']);
+    }
+  }
+  return toCsv(rows);
+}
+
+export function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export const fileName = (event: string, what: string) => `${event} ${what}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() + '.csv';

@@ -4,9 +4,9 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { fmt2, type EventView } from '@/lib/derive';
-import { PRESETS, tieSolved, type PresetKey } from '@/lib/scoring';
+import { PRESETS, rankSubset, tieSolved, type PresetKey } from '@/lib/scoring';
 import {
-  addAthletes, clearDraw, deleteCategory, drawFirstRound, drawNextRound, removeAthlete, reorderAthletes, saveCategory, type CategoryDraft, type RoundFormat,
+  addAthletes, clearDraw, deleteCategory, drawFirstRound, drawNextRound, removeAthlete, reorderAthletes, saveCategory, updateAthlete, type CategoryDraft, type RoundFormat,
 } from '@/lib/actions';
 import { Badge, Confirm, EventTabs, Header, HeatRows, Loading, Tie, Total, run } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -114,39 +114,59 @@ function Draw({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean })
 }
 
 function Riders({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean }) {
-  const [name, setName] = useState(''), [club, setClub] = useState(''), [bulk, setBulk] = useState('');
+  const [name, setName] = useState(''), [club, setClub] = useState(''), [bulk, setBulk] = useState(''), [div, setDiv] = useState('');
   const [del, setDel] = useState<string | null>(null);
+  const [ed, setEd] = useState<{ id: string; name: string; club: string; division: string } | null>(null);
   const as = v.athletes(c.id);
   const locked = v.heats(c.id).length > 0;
+  const known = v.divisions(c.id).filter((d): d is string => !!d);
   async function addOne(e?: React.FormEvent) {
     e?.preventDefault();
     if (!name.trim()) return;
-    if (await run(() => addAthletes(v, c, [{ name: name.trim(), club: club.trim() }]))) { setName(''); setClub(''); }
+    if (await run(() => addAthletes(v, c, [{ name: name.trim(), club: club.trim() }], div.trim()))) { setName(''); setClub(''); }
   }
   async function addBulk() {
     const list = bulk.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const [n, ...cl] = l.split(','); return { name: n.trim(), club: cl.join(',').trim() }; });
-    if (list.length && await run(() => addAthletes(v, c, list), `${list.length} riders añadidos`)) setBulk('');
+    if (list.length && await run(() => addAthletes(v, c, list, div.trim()), `${list.length} riders añadidos`)) setBulk('');
+  }
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ed?.name.trim()) return;
+    if (await run(() => updateAthlete(ed.id, { name: ed.name.trim(), club: ed.club.trim() || null, division: ed.division.trim() || null }), 'Rider guardado')) setEd(null);
   }
   return (
     <>
+      <datalist id="divs">{known.map(d => <option key={d} value={d} />)}</datalist>
       {isDir && <form className="card" onSubmit={addOne}>
         <label className="f" htmlFor="an">Añadir rider</label>
         <div className="cols wide">
           <input id="an" type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Nombre y apellidos" />
           <input type="text" aria-label="Club o ciudad" value={club} onChange={e => setClub(e.target.value)} placeholder="Club o ciudad (opcional)" />
+          <input type="text" aria-label="Subcategoría" list="divs" value={div} onChange={e => setDiv(e.target.value)} placeholder="Subcategoría (opcional)" />
         </div>
+        <p className="hint" style={{ margin: '8px 0 0' }}>Si varias categorías compiten juntas, apúntalas aquí y pon en Subcategoría la de cada rider. Comparten sorteo y rondas, y cada una tiene su resultado.</p>
         <button className="btn y full" style={{ marginTop: 10 }} type="submit">Añadir</button>
         <details style={{ marginTop: 12 }}><summary style={{ cursor: 'pointer', fontWeight: 600, minHeight: 44, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="plus" />Pegar una lista de riders</summary>
-          <p className="hint" style={{ marginTop: 6 }}>Uno por línea. Lo que vaya detrás de una coma se guarda como club.</p>
+          <p className="hint" style={{ marginTop: 6 }}>Uno por línea. Lo que vaya detrás de una coma se guarda como club. {div.trim() && `Todos entran en ${div.trim()}.`}</p>
           <textarea aria-label="Lista de riders" value={bulk} onChange={e => setBulk(e.target.value)} placeholder={'Lucía Ferrer, Valencia\nPablo Ruiz, Alicante'} />
           <button type="button" className="btn ghost full" style={{ marginTop: 8 }} onClick={addBulk}>Añadir lista</button>
         </details>
       </form>}
-      {isDir && locked && <div className="note">El sorteo ya está hecho. Los riders que añadas ahora no entran en las series hasta que rehagas el sorteo.</div>}
+      {isDir && locked && <div className="note">El sorteo ya está hecho. Para que un rider nuevo compita, abre su serie, pulsa «Cambiar riders» y añádelo.</div>}
       <div className="sec"><h3>{as.length} riders</h3>{isDir && as.length > 1 && !locked && <button className="btn ghost sm" onClick={() => run(() => reorderAthletes(as.map(a => [Math.random(), a.id] as const).sort((x, y) => x[0] - y[0]).map(x => x[1])))}>Mezclar orden</button>}</div>
-      <div className="group">{as.map((a, i) => (
-        <div key={a.id} className="item"><span className="av">{i + 1}</span><span className="tx"><b>{a.name}</b>{a.club && <span className="sub">{a.club}</span>}</span>
-          {isDir && <button className="x" aria-label={`Quitar ${a.name}`} onClick={() => setDel(a.id)}><Icon n="close" /></button>}</div>
+      <div className="group">{as.map((a, i) => ed?.id === a.id ? (
+        <form key={a.id} className="pe" style={{ paddingTop: 14 }} onSubmit={saveEdit}>
+          <div className="cols wide">
+            <input type="text" aria-label="Nombre" value={ed.name} onChange={e => setEd({ ...ed, name: e.target.value })} />
+            <input type="text" aria-label="Club" placeholder="Club o ciudad" value={ed.club} onChange={e => setEd({ ...ed, club: e.target.value })} />
+            <input type="text" aria-label="Subcategoría del rider" list="divs" placeholder="Subcategoría" value={ed.division} onChange={e => setEd({ ...ed, division: e.target.value })} />
+          </div>
+          <div className="bar" style={{ marginBottom: 0 }}><button className="btn y" type="submit">Guardar</button><button className="btn ghost" type="button" onClick={() => setEd(null)}>Cancelar</button></div>
+        </form>
+      ) : (
+        <div key={a.id} className="item"><span className="av">{i + 1}</span><span className="tx"><b>{a.name}</b>{(a.club || a.division) && <span className="sub">{[a.club, a.division].filter(Boolean).join(' · ')}</span>}</span>
+          {isDir && <><button className="lnk" aria-label={`Editar ${a.name}`} onClick={() => setEd({ id: a.id, name: a.name, club: a.club ?? '', division: a.division ?? '' })}>Editar</button>
+            <button className="x" aria-label={`Quitar ${a.name}`} onClick={() => setDel(a.id)}><Icon n="close" /></button></>}</div>
       ))}</div>
       {del && <Confirm title={`¿Quitar a ${v.athleteName(del)}?`} text="Se borran también sus notas." ok="Quitar" onNo={() => setDel(null)} onYes={() => { const x = del; setDel(null); run(() => removeAthlete(x)); }} />}
     </>
@@ -181,17 +201,25 @@ function Result({ v, c }: { v: EventView; c: CategoryRow }) {
   if (!res.length) return <div className="empty card"><Icon n="trophy" />Los resultados aparecen en cuanto haya notas.</div>;
   const rounds = v.rounds(c.id), hs = v.heats(c.id);
   const fin = hs.some(h => v.roundIdx(h) === rounds.length - 1) && hs.every(h => h.status === 'done');
+  const divs = v.divisions(c.id);
+  const list = (rows: typeof res) => (
+    <div className="group">{rows.map(r => {
+      const a = v.athlete(r.athleteId);
+      return (
+        <div key={r.athleteId} className={`rk${r.hasScores ? ` p${r.finalPosition}` : ''}`}><div className="pos">{(r.hasScores && r.finalPosition) || '–'}</div>
+          <div><b>{a?.name}</b>{r.tied && <Tie />}<div className="sub">{[a?.club, rounds[r.roundIdx]?.name].filter(Boolean).join(' · ')}</div></div>
+          <div className="tot"><Total r={r} /></div></div>
+      );
+    })}</div>
+  );
   return (
     <>
       <p className="sub">{fin ? 'Resultado final.' : 'Resultado provisional: la competición sigue en curso.'} Se ordena por la ronda más avanzada que alcanzó cada rider y después por nota.</p>
-      <div className="group">{res.map(r => {
-        const a = v.athlete(r.athleteId);
-        return (
-          <div key={r.athleteId} className={`rk${r.hasScores ? ` p${r.finalPosition}` : ''}`}><div className="pos">{(r.hasScores && r.finalPosition) || '–'}</div>
-            <div><b>{a?.name}</b>{r.tied && <Tie />}<div className="sub">{[a?.club, rounds[r.roundIdx]?.name].filter(Boolean).join(' · ')}</div></div>
-            <div className="tot"><Total r={r} /></div></div>
-        );
-      })}</div>
+      {divs.length ? <>
+        {divs.map(d => <section key={d ?? ''}><div className="sec"><h3>{d ?? 'Sin subcategoría'}</h3></div>{list(rankSubset(res.filter(r => v.division(r.athleteId) === d)))}</section>)}
+        <div className="sec"><h3>Todos juntos</h3></div>
+      </> : null}
+      {list(res)}
     </>
   );
 }
@@ -199,7 +227,7 @@ function Result({ v, c }: { v: EventView; c: CategoryRow }) {
 function FormatForm({ v, c }: { v: EventView; c: CategoryRow }) {
   const router = useRouter();
   const init = (): CategoryDraft => ({
-    name: c.name, preset: c.preset, runs: c.runs, tricks: c.tricks, count_runs: c.count_runs, count_tricks: c.count_tricks, heat_minutes: c.heat_minutes,
+    name: c.name, preset: c.preset, runs: c.runs, tricks: c.tricks, count_runs: c.count_runs, count_tricks: c.count_tricks, heat_minutes: c.heat_minutes, run_seconds: c.run_seconds,
     max_run: c.max_run == null ? null : Number(c.max_run), max_trick: c.max_trick == null ? null : Number(c.max_trick),
     rounds: v.rounds(c.id).map(r => ({
       id: r.id, name: r.name, heat_size: r.heat_size, advance: r.advance,
@@ -240,6 +268,7 @@ function FormatForm({ v, c }: { v: EventView; c: CategoryRow }) {
         <div><label htmlFor="t">Trucos</label><input id="t" type="number" min={0} max={10} value={d.tricks} onChange={num('tricks')} /></div>
         <div><label htmlFor="ct">Trucos que cuentan</label><input id="ct" type="number" min={0} max={10} value={d.count_tricks} onChange={num('count_tricks')} /></div>
         <div><label htmlFor="hm">Duración serie (min)</label><input id="hm" type="number" min={1} max={120} value={d.heat_minutes} onChange={num('heat_minutes')} /></div>
+        <div><label htmlFor="rs">Duración run (segundos)</label><input id="rs" type="number" min={5} max={600} value={d.run_seconds ?? ''} placeholder="Sin límite" onChange={e => setD({ ...d, run_seconds: e.target.value ? Number(e.target.value) : null })} /></div>
       </div>
       <label className="f">Nota máxima</label>
       <p className="hint">Vacío, la del evento ({evMax}). Úsalo si las runs y los trucos se puntúan sobre escalas distintas.</p>

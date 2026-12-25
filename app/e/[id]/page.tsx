@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEvent } from '@/lib/hooks';
 import { CronoRow } from '@/components/crono';
+import { OnTrack } from '@/components/clock';
 import { formatCode } from '@/lib/scoring';
 import { Badge, EventHeader, EventHero, EventTabs, HeatRows, Loading, Tie, Timer, Total } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -28,6 +29,7 @@ export default function Live() {
               <div className="hh"><Badge status="live" /><Timer v={v} heat={h} /></div>
               <h2>{c.name}</h2>
               <div className="sub">{v.heatName(h)} · {formatCode(v.heatFormat(h))}</div>
+              {h.clock && <div style={{ marginTop: 10 }}><OnTrack v={v} h={h} /></div>}
               <div style={{ marginTop: 10 }}><HeatRows v={v} heat={h} /></div>
               <div className="more">Ver hoja de la serie<Icon n="next" /></div>
             </Link>

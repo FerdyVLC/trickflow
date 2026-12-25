@@ -1,6 +1,7 @@
 import {
-  ScoreIndex, athleteTotal, categoryResult, cutLine, heatRanking, roundRanking, formatCode, type Format, type HeatRef, type Need, type Outs, type Rules,
+  ScoreIndex, athleteTotal, categoryResult, cutLine, heatRanking, rideLabels, roundRanking, formatCode, type Format, type HeatRef, type Need, type Outs, type Rules,
 } from './scoring';
+import { cleanPlan, computePlan, timeOn, type Block, type PlanItem, type PlanRound } from './schedule';
 import type { CategoryRow, EventBundle, HeatRow, Role, RoundRow } from './types';
 
 /** Vista calculada de un evento: índices y atajos usados por todas las pantallas. */
@@ -66,23 +67,60 @@ export class EventView {
     if (hs.length && hs.every(h => h.status === 'done')) return 'done';
     return 'scheduled';
   }
-  /** Orden y hora estimada de cada serie: primero las rondas previas de todas las categorías. */
-  schedule() {
+  /** Rondas en el orden automático: primero las previas de todas las categorías y al final las finales. */
+  private roundOrder(): RoundRow[] {
     const cats = this.categories();
     const pos = new Map(cats.map((c, i) => [c.id, i]));
-    const dist = (h: HeatRow) => this.rounds(h.category_id).length - 1 - this.roundIdx(h);
-    const hs = this.b.heats.filter(h => pos.has(h.category_id))
-      .sort((a, c) => dist(c) - dist(a) || pos.get(a.category_id)! - pos.get(c.category_id)! || a.number - c.number);
+    const left = (r: RoundRow) => this.rounds(r.category_id).length - 1 - r.idx;
+    return this.b.rounds.filter(r => pos.has(r.category_id)).sort((a, c) => left(c) - left(a) || pos.get(a.category_id)! - pos.get(c.category_id)!);
+  }
+  get tracks() { return this.b.event.tracks ?? []; }
+  trackName(i: number) { return this.tracks[i] || `Pista ${i + 1}`; }
+  /** Bloques del cronograma guardado, o el automático si no se ha tocado. */
+  plan(): PlanItem[] { return cleanPlan(this.b.event.schedule, this.roundOrder().map(r => r.id), this.tracks.length); }
+  /** Orden automático, sin pausas, en un día y una pista. */
+  agendaAuto(): PlanItem[] { return cleanPlan([], this.roundOrder().map(r => r.id), 1); }
+  /** Cronograma con horas. Con items calcula un borrador sin guardar. */
+  agenda(items: PlanItem[] = this.plan()): Block[] {
     const ev = this.b.event;
-    let t = new Date(`${ev.starts_on ?? new Date().toLocaleDateString('sv')}T${(ev.start_time ?? '10:00').slice(0, 5)}`).getTime();
-    if (Number.isNaN(t)) t = Date.now();
-    return hs.map(h => {
-      const c = this.category(h.category_id)!;
-      const st = h.started_at ? Date.parse(h.started_at) : t;
-      const en = h.ended_at ? Date.parse(h.ended_at) : st + c.heat_minutes * 60000;
-      t = Math.max(t, en) + ev.changeover_min * 60000;
-      return { heat: h, category: c, start: st };
-    });
+    const rounds = new Map(this.b.rounds.map((r): [string, PlanRound] => {
+      const prev = this.b.rounds.find(x => x.category_id === r.category_id && x.idx === r.idx - 1);
+      const riders = prev ? prev.advance : this.athletes(r.category_id).length;
+      return [r.id, {
+        id: r.id, minutes: this.category(r.category_id)?.heat_minutes ?? 10,
+        heats: this.b.heats.filter(h => h.round_id === r.id).sort((a, c) => a.number - c.number),
+        expected: Math.max(1, Math.ceil(riders / r.heat_size)),
+      }];
+    }));
+    return computePlan(items, rounds, { startsOn: ev.starts_on, startTime: ev.start_time, changeover: ev.changeover_min });
+  }
+  /** Todas las series generadas, por día y hora. */
+  schedule() {
+    return this.agenda()
+      .flatMap(b => b.heats.map(x => ({ heat: this.b.heats.find(h => h.id === x.id)!, start: x.start, day: b.day, track: b.track })))
+      .map(x => ({ ...x, category: this.category(x.heat.category_id)! }))
+      .sort((a, c) => a.day - c.day || a.start - c.start || a.track - c.track);
+  }
+  dayLabel(day: number, short = false) {
+    return new Date(timeOn({ startsOn: this.b.event.starts_on, startTime: null, changeover: 0 }, day, '12:00')).toLocaleDateString('es-ES', short ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+  division(ath: string) { return this.athlete(ath)?.division || null; }
+  /** Subcategorías de la categoría, en orden de inscripción. Vacío si nadie tiene; null agrupa a los que quedan sin ella. */
+  divisions(catId: string): (string | null)[] {
+    const all = [...new Set(this.athletes(catId).map(a => a.division || null))];
+    return all.some(Boolean) ? all.sort((a, b) => Number(a === null) - Number(b === null)) : [];
+  }
+  /** Turno que toca: el siguiente al que está en pista o, si no hay nadie, el primero sin notas. Salen todos en un ride antes de pasar al siguiente. */
+  nextTurn(h: HeatRow): { a: string; r: number } | null {
+    const outs = this.outs(h.id), aths = this.heatAthletes(h.id);
+    const turns = rideLabels(this.heatFormat(h)).flatMap(l => aths.map(a => ({ a, r: l.i })));
+    const can = (x: { a: string; r: number }) => !outs[x.a] && !this.idx.rideStatus(h.id, x.a, x.r)?.dns;
+    if (h.clock) {
+      const i = turns.findIndex(x => x.a === h.clock!.a && x.r === h.clock!.r);
+      return turns.slice(i + 1).find(can) ?? null;
+    }
+    const scored = new Set(this.b.scores.filter(s => s.heat_id === h.id).map(s => `${s.athlete_id}|${s.ride}`));
+    return turns.find(x => can(x) && !scored.has(`${x.a}|${x.r}`)) ?? null;
   }
 }
 

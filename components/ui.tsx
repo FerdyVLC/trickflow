@@ -81,6 +81,7 @@ export function EventHeader({ v, title, sub, back }: { v: EventView; title?: Rea
 export function EventHero({ v }: { v: EventView }) {
   const e = v.b.event, hs = v.b.heats;
   const d = e.starts_on ? new Date(e.starts_on + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const days = 1 + Math.max(0, ...v.plan().map(x => x.day));
   return (
     <section className="hero">
       <svg className="line" viewBox="0 0 270 170" fill="none" aria-hidden="true">
@@ -90,7 +91,7 @@ export function EventHero({ v }: { v: EventView }) {
       <h1>{e.name}</h1>
       <div className="facts">
         <span><Icon n="wheel" />{e.discipline}</span>
-        {d && <span><Icon n="calendar" />{d}</span>}
+        {d && <span><Icon n="calendar" />{d}{days > 1 && ` · ${days} días`}</span>}
         {e.place && <span><Icon n="pin" />{e.place}</span>}
       </div>
       <div className="stats">

@@ -7,6 +7,7 @@ import { fmt1, fmt2, hm, type EventView } from '@/lib/derive';
 import { OUT_LABEL, formatCode, maxFor, parseScore, rideLabels, rideValue, rideWarning, type OutStatus } from '@/lib/scoring';
 import { deleteScore, setRideStatus, setRiderStatus, submitScore } from '@/lib/actions';
 import { EventHeader, EventTabs, HeatControl, Loading, Out, Timer, initials, run, toast } from '@/components/ui';
+import { ClockControl, OnTrack } from '@/components/clock';
 import { Icon } from '@/components/icons';
 import type { HeatRow } from '@/lib/types';
 
@@ -50,10 +51,11 @@ function Judge({ v, judgeId }: { v: EventView; judgeId: string }) {
       <div className="cur">
         <div><h2>{c.name}</h2><div className="sub">{v.heatName(h)} · {formatCode(f)}</div></div><Timer v={v} heat={h} />
       </div>
+      <OnTrack v={v} h={h} name={v.b.event.hide_names ? a => `Rider ${aths.indexOf(a) + 1}` : undefined} />
       <div className="meter"><i style={{ width: `${todo ? sent / todo * 100 : 0}%` }} /></div>
       <p className="mini">{sent} de {todo} notas enviadas</p>
       {aths.map((a, i) => (
-        <div key={a} className="ath">
+        <div key={a} className={`ath${h.clock?.a === a ? ' on' : ''}`}>
           <div className="nm"><b>{v.b.event.hide_names ? `Rider ${i + 1}` : v.athleteName(a)}</b><span className="mini">{outs[a] ? <Out s={outs[a]!} /> : `Salida ${i + 1}`}</span></div>
           <div className="rides">{labels.map(l => {
             const s = v.idx.score(h.id, a, l.i, judgeId);
@@ -158,6 +160,7 @@ function HeadJudge({ v }: { v: EventView }) {
         return <>
           <div className="bar"><HeatControl h={h} />{ev.require_approval && <button className="btn g" onClick={approveAll}>Aprobar todas las completas</button>}
             <Link className="btn ghost" href={`/e/${ev.id}/s/${h.id}`}>Hoja de la serie</Link></div>
+          <ClockControl v={v} h={h} />
           {pending > 0 && <div className="note">{pending === 1 ? 'Queda 1 nota' : `Quedan ${pending} notas`} por aprobar. Hasta que las apruebes no cuentan ni las ve el público.</div>}
           {!ev.require_approval && <p className="sub">Las notas cuentan en cuanto todo el panel ha puntuado. Puedes exigir tu aprobación en Gestión.</p>}
           {v.panel.length === 0 && <div className="note">No hay jueces en el panel. Invítalos en Gestión.</div>}
