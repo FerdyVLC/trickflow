@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { DISCIPLINES, type EventView } from '@/lib/derive';
 import { regState, when } from '@/lib/registration';
@@ -14,17 +14,31 @@ import type { ResultDbRow, Role } from '@/lib/types';
 
 const ROLE_LABEL: Record<Role, string> = { judge: 'Juez del panel', head_judge: 'Juez principal', director: 'Director' };
 
+type Tab = '' | 'categorias' | 'jueces' | 'ranking' | 'datos';
+const TABS: [Tab, string][] = [['', 'General'], ['categorias', 'Categorías'], ['jueces', 'Jueces'], ['ranking', 'Ranking'], ['datos', 'Datos']];
+
 export default function Admin() {
   const { id } = useParams<{ id: string }>();
   const { user, ready } = useSession();
   const { view: v, error, reload } = useEvent(id);
   const [share, setShare] = useState(false);
+  // La pestaña va en la dirección para volver a ella al salir de una categoría
+  const asked = useSearchParams().get('tab'), tab: Tab = TABS.find(([k]) => k === asked)?.[0] ?? '';
+  const go = (k: Tab) => { window.history.replaceState(null, '', `/e/${id}/gestion${k && `?tab=${k}`}`); window.scrollTo(0, 0); };
+  const strip = useRef<HTMLDivElement>(null), loaded = !!v && ready;
+  useEffect(() => {
+    const s = strip.current, on = s?.querySelector<HTMLElement>('.on');
+    if (s && on) s.scrollLeft = on.offsetLeft - (s.clientWidth - on.offsetWidth) / 2;
+  }, [tab, loaded]);
   if (!v || !ready) return <Loading error={error} />;
   const isDir = v.roleOf(user?.id) === 'director';
+  const mine = v.b.event.owner_id === user?.id;
   return (
     <>
       <EventHeader v={v} title="Gestión" />
       <main className="wrap">
+        {isDir && <div className="subtabs" ref={strip}>{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => go(k)}>{n}</button>)}</div>}
+        <div hidden={isDir && tab !== ''}>
         <div className="group">
           <button className="item" onClick={() => setShare(true)}><span className="av"><Icon n="share" /></span><span className="tx"><b>Enlace para el público</b><span className="sub">{v.b.event.published ? 'Código QR y enlace para ver el directo sin registrarse' : 'El evento no es público'}</span></span><Icon n="next" /></button>
           {isDir && <Link className="item" href={`/e/${id}/inscripciones`}><span className="av"><Icon n="user" /></span><span className="tx"><b>Inscripciones</b><span className="sub">{{ off: 'Cerradas', soon: 'Se abren pronto', open: 'Abiertas', closed: 'Plazo terminado' }[regState(v.b.event)]}</span></span><Icon n="next" /></Link>}
@@ -33,13 +47,17 @@ export default function Admin() {
           <Link className="item" href={`/e/${id}/pizarra`}><span className="av"><Icon n="screen" /></span><span className="tx"><b>Pizarra</b><span className="sub">Para proyectar la serie en directo y el cronómetro</span></span><Icon n="next" /></Link>
           <Link className="item" href={`/e/${id}/imprimir`}><span className="av"><Icon n="download" /></span><span className="tx"><b>Imprimir y exportar</b><span className="sub">Cronograma, sorteo, hojas de jueces y resultados</span></span><Icon n="next" /></Link>
         </div>
-        {!isDir ? <div className="note" style={{ marginTop: 20 }}>Solo el director del evento puede cambiar la configuración.{!user && <> <Link href={`/login?next=/e/${id}/gestion`}>Entrar</Link></>}</div> : <>
-          <Publish v={v} />
-          <OfficialSetup what="competición" on={v.b.event.two_rankings} setOn={x => updateEvent(id, { two_rankings: x })} eventIds={[id]} mine={v.b.event.owner_id === user?.id} onChange={reload} />
-          {v.b.event.owner_id === user?.id && <Leagues eventId={id} userId={user.id} />}
-          <Cats v={v} />
-          <Team v={v} />
-          <Settings v={v} />
+        {!isDir ? <div className="note" style={{ marginTop: 20 }}>Solo el director del evento puede cambiar la configuración.{!user && <> <Link href={`/login?next=/e/${id}/gestion`}>Entrar</Link></>}</div> : <Publish v={v} />}
+        </div>
+        {/* Las pestañas cerradas siguen montadas para no perder lo que se esté escribiendo */}
+        {isDir && <>
+          <section className="tabp" hidden={tab !== 'categorias'}><Cats v={v} /></section>
+          <section className="tabp" hidden={tab !== 'jueces'}><Team v={v} /></section>
+          <section className="tabp" hidden={tab !== 'ranking'}>
+            <OfficialSetup what="competición" on={v.b.event.two_rankings} setOn={x => updateEvent(id, { two_rankings: x })} eventIds={[id]} mine={mine} onChange={reload} />
+            {mine && <Leagues eventId={id} userId={user!.id} />}
+          </section>
+          <section className="tabp" hidden={tab !== 'datos'}><Settings v={v} /></section>
         </>}
       </main>
       {share && <ShareSheet v={v} onClose={() => setShare(false)} />}

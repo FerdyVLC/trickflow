@@ -109,6 +109,7 @@ a.lnk{display:inline-flex;align-items:center;font-size:14px}
 .date.now{background:var(--y);color:var(--on)}
 .sec{margin:28px 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-height:32px}
 main>.sec:first-child,main>section:first-child>.sec{margin-top:0}
+.tabp>.sec:first-child{margin-top:4px}
 .empty{text-align:center;padding:36px 20px;color:var(--mute)}
 .empty>.ic{width:34px;height:34px;margin:0 auto 12px;color:var(--ink)}
 .empty h3{color:var(--ink);margin-bottom:6px}
