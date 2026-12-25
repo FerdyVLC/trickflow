@@ -93,6 +93,24 @@ export function useEvent(eventId: string) {
   return { view, error, reload };
 }
 
+let offset: Promise<number> | null = null;
+/** Diferencia entre el reloj del servidor y el de este dispositivo, para que todos vean la misma cuenta atrás. */
+export function useServerOffset() {
+  const [ms, setMs] = useState(0);
+  useEffect(() => {
+    let on = true;
+    offset ??= (async () => {
+      const t0 = Date.now();
+      const { data, error } = await supabase().rpc('server_now');
+      if (error || data == null) { offset = null; return 0; }
+      return Number(data) - (t0 + Date.now()) / 2;
+    })();
+    offset.then(x => { if (on) setMs(x); });
+    return () => { on = false; };
+  }, []);
+  return ms;
+}
+
 /** Reloj que avanza cada segundo (para cronómetros de serie). */
 export function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now());

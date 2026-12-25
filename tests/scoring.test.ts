@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ScoreIndex, athleteTotal, categoryResult, cutLine, heatRanking, heatSizeFor, tieSolved, parseScore, rideValue, rideWarning, roundRanking, snakeSeed,
+  ScoreIndex, athleteTotal, categoryResult, cutLine, heatRanking, heatSizeFor, tieSolved, parseScore, rideValue, rideWarning, rankSubset, roundRanking, snakeSeed,
   type Format, type Rules, type ScoreRow, type HeatRef,
 } from '../lib/scoring';
 
@@ -209,6 +209,17 @@ describe('resolver empates', () => {
     const idx = new ScoreIndex([['a', 70], ['b', 70], ['c', 50]].flatMap(([a, x]) => rows('f', a as string, [[x, x, x] as number[]])));
     expect(categoryResult(rules, park, idx, heats).map(r => [r.finalPosition, r.tied])).toEqual([[1, true], [1, true], [3, false]]);
     expect(heatRanking(rules, park, idx, 'f', ['a', 'b', 'c']).map(r => r.need?.kind ?? null)).toEqual([null, null, 'need']);
+  });
+});
+
+describe('subcategorías', () => {
+  it('renumera cada una por separado, con sus empates', () => {
+    const heats: HeatRef[] = [{ id: 'f', roundIdx: 0, number: 1, athleteIds: ['a', 'b', 'c', 'd'] }];
+    const idx = new ScoreIndex([['a', 70], ['b', 60], ['c', 50], ['d', 50]].flatMap(([a, x]) => rows('f', a as string, [[x, x, x] as number[]])));
+    const res = categoryResult(rules, park, idx, heats);
+    const own = (ids: string[]) => rankSubset(res.filter(r => ids.includes(r.athleteId))).map(r => [r.athleteId, r.finalPosition, r.tied]);
+    expect(own(['b', 'd'])).toEqual([['b', 1, false], ['d', 2, false]]);
+    expect(own(['c', 'd'])).toEqual([['c', 1, true], ['d', 1, true]]);
   });
 });
 

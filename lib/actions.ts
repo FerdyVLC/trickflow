@@ -3,7 +3,8 @@
 import { supabase } from './supabase';
 import { PRESETS, heatSizeFor, snakeSeed, tieSolved, type OutStatus, type PresetKey } from './scoring';
 import type { EventView } from './derive';
-import type { CategoryRow, Role } from './types';
+import type { PlanItem } from './schedule';
+import type { CategoryRow, HeatRow, Role } from './types';
 
 async function ok<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
   const { data, error } = await p;
@@ -39,7 +40,7 @@ export async function createCategory(eventId: string, position: number) {
 
 export interface RoundFormat { runs: number; tricks: number; count_runs: number; count_tricks: number }
 export interface CategoryDraft {
-  name: string; preset: PresetKey; runs: number; tricks: number; count_runs: number; count_tricks: number; heat_minutes: number;
+  name: string; preset: PresetKey; runs: number; tricks: number; count_runs: number; count_tricks: number; heat_minutes: number; run_seconds: number | null;
   max_run: number | null; max_trick: number | null;
   /** format: el propio de la ronda, o null para usar el de la categoría. */
   rounds: { id?: string; name: string; heat_size: number; advance: number; format: RoundFormat | null }[];
@@ -49,7 +50,7 @@ export async function saveCategory(v: EventView, cat: CategoryRow, d: CategoryDr
   const sb = supabase();
   await ok(sb.from('categories').update({
     name: d.name, preset: d.preset, runs: d.runs, tricks: d.tricks, count_runs: d.count_runs, count_tricks: d.count_tricks, heat_minutes: d.heat_minutes,
-    max_run: d.max_run, max_trick: d.max_trick,
+    max_run: d.max_run, max_trick: d.max_trick, run_seconds: d.run_seconds,
   }).eq('id', cat.id));
   const existing = v.rounds(cat.id);
   // Reescribe rondas: actualiza por índice, crea las nuevas y borra las que sobran si no tienen series
@@ -72,9 +73,12 @@ export async function moveCategories(ids: string[]) {
   await Promise.all(ids.map((id, i) => ok(supabase().from('categories').update({ position: i + 1 }).eq('id', id))));
 }
 
-export async function addAthletes(v: EventView, cat: CategoryRow, list: { name: string; club?: string }[]) {
+export async function addAthletes(v: EventView, cat: CategoryRow, list: { name: string; club?: string }[], division?: string) {
   let seed = Math.max(0, ...v.athletes(cat.id).map(a => a.seed));
-  await ok(supabase().from('athletes').insert(list.map(a => ({ event_id: cat.event_id, category_id: cat.id, name: a.name, club: a.club || null, seed: ++seed }))));
+  await ok(supabase().from('athletes').insert(list.map(a => ({ event_id: cat.event_id, category_id: cat.id, name: a.name, club: a.club || null, division: division || null, seed: ++seed }))));
+}
+export async function updateAthlete(id: string, patch: { name: string; club: string | null; division: string | null }) {
+  await ok(supabase().from('athletes').update(patch).eq('id', id));
 }
 export async function removeAthlete(id: string) { await ok(supabase().from('athletes').delete().eq('id', id)); }
 export async function reorderAthletes(ids: string[]) {
@@ -113,12 +117,41 @@ export async function drawNextRound(v: EventView, cat: CategoryRow, chosen: stri
   await createHeats(cat, next.id, heatSizeFor(next.heat_size, cut.sure.length + cut.places, q.length), q);
 }
 
+// ===== Cambios con el sorteo hecho =====
+/** Guarda el orden de salida de una serie; los riders que no estaban, entran. */
+export async function setHeatOrder(h: HeatRow, ids: string[]) {
+  await ok(supabase().from('heat_athletes').upsert(ids.map((a, i) => ({ heat_id: h.id, athlete_id: a, event_id: h.event_id, start_order: i + 1 }))));
+}
+/** Saca a un rider de la serie. Sus notas se conservan: si vuelve a entrar, las recupera. */
+export async function removeFromHeat(heatId: string, athleteId: string) {
+  await ok(supabase().from('heat_athletes').delete().match({ heat_id: heatId, athlete_id: athleteId }));
+}
+export async function moveToHeat(v: EventView, athleteId: string, from: HeatRow, to: HeatRow) {
+  if (v.b.scores.some(s => s.heat_id === from.id && s.athlete_id === athleteId)) throw new Error('Ya tiene notas en esta serie: no se puede mover.');
+  const last = Math.max(0, ...v.b.heatAthletes.filter(x => x.heat_id === to.id).map(x => x.start_order));
+  await ok(supabase().from('heat_athletes').update({ heat_id: to.id, start_order: last + 1, status: null }).match({ heat_id: from.id, athlete_id: athleteId }));
+}
+export async function addHeat(v: EventView, like: HeatRow) {
+  const number = Math.max(...v.b.heats.filter(h => h.round_id === like.round_id).map(h => h.number)) + 1;
+  await ok(supabase().from('heats').insert({ event_id: like.event_id, category_id: like.category_id, round_id: like.round_id, number }));
+}
+export async function deleteHeat(id: string) { await ok(supabase().from('heats').delete().eq('id', id)); }
+
+export async function saveSchedule(eventId: string, schedule: PlanItem[], tracks: string[]) { await updateEvent(eventId, { schedule, tracks }); }
+
+export async function startClock(heatId: string, athleteId: string, ride: number, sec: number) {
+  await ok(supabase().rpc('set_clock', { h: heatId, action: 'start', a: athleteId, r: ride, sec }));
+}
+export async function setClock(heatId: string, action: 'pause' | 'resume' | 'clear') {
+  await ok(supabase().rpc('set_clock', { h: heatId, action }));
+}
+
 export async function clearDraw(catId: string) { await ok(supabase().from('heats').delete().eq('category_id', catId)); }
 
 export async function setHeatStatus(id: string, status: 'scheduled' | 'live' | 'done') {
   const patch: Record<string, unknown> = { status };
   if (status === 'live') { patch.ended_at = null; }
-  if (status === 'done') patch.ended_at = new Date().toISOString();
+  if (status === 'done') { patch.ended_at = new Date().toISOString(); patch.clock = null; }
   const sb = supabase();
   if (status === 'live') {
     const { data } = await sb.from('heats').select('started_at').eq('id', id).single();

@@ -212,8 +212,13 @@ export function categoryResult(rules: Rules, f: Format, idx: ScoreIndex, heats: 
       out.push({ ...row, roundIdx: r, finalPosition: 0 });
     }
   }
-  const places = place(out, r => String(r.roundIdx));
-  return out.map((r, i) => ({ ...r, finalPosition: places[i].pos, tied: places[i].tied }));
+  return rankSubset(out);
+}
+
+/** Vuelve a numerar una parte del resultado, por ejemplo los riders de una subcategoría. */
+export function rankSubset(rows: ResultRow[]): ResultRow[] {
+  const places = place(rows, r => String(r.roundIdx));
+  return rows.map((r, i) => ({ ...r, finalPosition: places[i].pos, tied: places[i].tied }));
 }
 
 /**

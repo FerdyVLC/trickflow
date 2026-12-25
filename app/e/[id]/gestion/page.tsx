@@ -23,7 +23,9 @@ export default function Admin() {
       <main className="wrap">
         <div className="group">
           <Link className="item" href={`/e/${id}/cronograma`}><span className="av"><Icon n="clock" /></span><span className="tx"><b>Cronograma</b><span className="sub">Orden y horas de todas las series</span></span><Icon n="next" /></Link>
-          <Link className="item" href={`/e/${id}/juez`}><span className="av"><Icon n="judge" /></span><span className="tx"><b>Panel del juez principal</b><span className="sub">Iniciar y cerrar series, aprobar notas, DNS</span></span><Icon n="next" /></Link>
+          <Link className="item" href={`/e/${id}/juez`}><span className="av"><Icon n="judge" /></span><span className="tx"><b>Panel del juez principal</b><span className="sub">Series, cronómetro, aprobar notas y DNS</span></span><Icon n="next" /></Link>
+          <Link className="item" href={`/e/${id}/pizarra`}><span className="av"><Icon n="screen" /></span><span className="tx"><b>Pizarra</b><span className="sub">Para proyectar la serie en directo y el cronómetro</span></span><Icon n="next" /></Link>
+          <Link className="item" href={`/e/${id}/imprimir`}><span className="av"><Icon n="download" /></span><span className="tx"><b>Imprimir y exportar</b><span className="sub">Cronograma, sorteo, hojas de jueces y resultados</span></span><Icon n="next" /></Link>
         </div>
         {!isDir ? <div className="note" style={{ marginTop: 20 }}>Solo el director del evento puede cambiar la configuración.{!user && <> <Link href={`/login?next=/e/${id}/gestion`}>Entrar</Link></>}</div> : <>
           <Cats v={v} />
