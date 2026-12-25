@@ -10,18 +10,18 @@ Stack: **Next.js 16 (App Router) + Supabase (Postgres, Auth, Realtime) + Vercel*
 
 | Parte | Dónde |
 |---|---|
-| Lógica de puntuación (media del panel, excluir alta/baja, aprobación, DNS, mejor run + mejor truco, "Gana por / Necesita", tabla de ronda, progresión, resultado, sorteo en serpiente) | `lib/scoring.ts` + 16 tests en `tests/` |
-| Esquema de base de datos, permisos por rol (RLS), validación de notas, invitaciones, tiempo real | `supabase/migrations/0001_init.sql` |
+| Lógica de puntuación (formato por ronda, escalas de run y truco, media y tamaño del panel, excluir alta/baja, aprobación, DNS/DNF/DSQ, "Gana por / Necesita", tabla de ronda, empates en el corte, resultado, avisos al juez principal, sorteo en serpiente) | `lib/scoring.ts` + 27 tests en `tests/` |
+| Esquema de base de datos, permisos por rol (RLS), validación de notas, invitaciones, tiempo real | `supabase/migrations/` |
 | Pruebas de permisos contra Postgres | `supabase/tests/` |
 | Pantallas: eventos, nuevo evento, en vivo, cronograma, categorías (sorteo, riders, tabla de ronda, resultado, formato), hoja de serie, juez (teclado numérico), juez principal, gestión (equipo e invitaciones, ajustes), cuenta | `app/` |
 | Sistema visual (colores, navegación, tarjetas), iconos y app instalable en el móvil | `app/globals.css`, `components/icons.tsx`, `app/manifest.ts` |
 
-Roles: **director** (dueño o invitado como director: configura todo), **juez principal** (inicia y cierra series, aprueba notas, DNS), **juez** (solo puntúa, solo sus notas, solo en series en marcha). El público ve resultados si el evento es público.
+Roles: **director** (dueño o invitado como director: configura todo), **juez principal** (inicia y cierra series, aprueba y corrige notas, DNS/DNF/DSQ), **juez** (solo puntúa, solo sus notas, solo en series en marcha y hasta que se aprueban). El público ve resultados si el evento es público; con aprobación obligatoria, solo las notas aprobadas.
 
 ## Puesta en marcha
 
 1. Crea un proyecto en [Supabase](https://supabase.com) (el plan gratuito sirve para empezar).
-2. En *SQL Editor*, ejecuta `supabase/migrations/0001_init.sql` (o `supabase db push` con la CLI).
+2. En *SQL Editor*, ejecuta en orden los archivos de `supabase/migrations/` (o `supabase db push` con la CLI).
 3. En *Authentication → URL Configuration*, añade como *Redirect URL* `http://localhost:3000/login` y, después, la URL de Vercel `https://TU-APP.vercel.app/login`.
 4. Copia `.env.example` a `.env.local` y rellena `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (*Project Settings → API Keys*).
 5. `npm install` y `npm run dev` → http://localhost:3000
@@ -36,7 +36,7 @@ Roles: **director** (dueño o invitado como director: configura todo), **juez pr
 
 - `npm test`: tests de la lógica de puntuación.
 - `npm run typecheck` y `npm run build`: comprobaciones de tipos y compilación.
-- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después la migración y `supabase/tests/01_rls_checks.sql`.
+- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después las migraciones, `supabase/tests/01_rls_checks.sql` y `supabase/tests/02_resultado_correcto.sql`.
 
 ## Pendiente (siguientes pasos)
 

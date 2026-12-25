@@ -1,7 +1,7 @@
 import {
-  ScoreIndex, categoryResult, heatRanking, roundRanking, type Format, type HeatRef, type Rules,
+  ScoreIndex, athleteTotal, categoryResult, cutLine, heatRanking, roundRanking, formatCode, type Format, type HeatRef, type Need, type Outs, type Rules,
 } from './scoring';
-import type { CategoryRow, EventBundle, HeatRow, Role } from './types';
+import type { CategoryRow, EventBundle, HeatRow, Role, RoundRow } from './types';
 
 /** Vista calculada de un evento: índices y atajos usados por todas las pantallas. */
 export class EventView {
@@ -15,6 +15,7 @@ export class EventView {
       dropHighLow: b.event.drop_high_low,
       requireApproval: b.event.require_approval,
       maxScore: Number(b.event.max_score),
+      panelSize: b.event.panel_size,
     };
   }
   get panel() { return this.b.members.filter(m => m.role === 'judge').sort((x, y) => x.display_name.localeCompare(y.display_name)); }
@@ -38,14 +39,25 @@ export class EventView {
     return this.b.heats.filter(h => h.category_id === catId).sort((a, c) => this.roundIdx(a) - this.roundIdx(c) || a.number - c.number);
   }
   heatRefs(catId: string): HeatRef[] {
-    return this.heats(catId).map(h => ({ id: h.id, roundIdx: this.roundIdx(h), number: h.number, athleteIds: this.heatAthletes(h.id) }));
+    return this.heats(catId).map(h => ({ id: h.id, roundIdx: this.roundIdx(h), number: h.number, athleteIds: this.heatAthletes(h.id), format: this.heatFormat(h), outs: this.outs(h.id) }));
   }
+  /** Formato con el que se puntúa una serie: el de su ronda o, si no tiene, el de la categoría. */
+  heatFormat(h: HeatRow): Format { return fmtOf(this.category(h.category_id)!, this.b.rounds.find(r => r.id === h.round_id)); }
+  /** Formatos de la categoría en una línea; si cambian entre rondas, los nombra. */
+  formatText(catId: string) {
+    const c = this.category(catId)!, rs = this.rounds(catId);
+    const codes = rs.map(r => formatCode(fmtOf(c, r)));
+    return new Set(codes).size > 1 ? rs.map((r, i) => `${r.name}: ${codes[i]}`).join(' · ') : codes[0] ?? formatCode(fmtOf(c));
+  }
+  outs(heatId: string): Outs { return Object.fromEntries(this.b.heatAthletes.filter(x => x.heat_id === heatId).map(x => [x.athlete_id, x.status])); }
+  total(h: HeatRow, ath: string) { return athleteTotal(this.rules, this.heatFormat(h), this.idx, h.id, ath, this.outs(h.id)[ath]); }
+  cutLine(catId: string, roundIdx: number, advance: number) { return cutLine(this.rules, fmtOf(this.category(catId)!), this.idx, this.heatRefs(catId), roundIdx, advance); }
   heatName(h: HeatRow) {
     const r = this.b.rounds.find(x => x.id === h.round_id);
     const n = this.b.heats.filter(x => x.round_id === h.round_id).length;
     return (r?.name ?? 'Ronda') + (n > 1 ? ` · Serie ${h.number}` : '');
   }
-  heatRanking(h: HeatRow) { return heatRanking(this.rules, fmtOf(this.category(h.category_id)!), this.idx, h.id, this.heatAthletes(h.id)); }
+  heatRanking(h: HeatRow) { return heatRanking(this.rules, this.heatFormat(h), this.idx, h.id, this.heatAthletes(h.id), this.outs(h.id)); }
   roundRanking(catId: string, roundIdx: number) { return roundRanking(this.rules, fmtOf(this.category(catId)!), this.idx, this.heatRefs(catId), roundIdx); }
   result(catId: string) { return categoryResult(this.rules, fmtOf(this.category(catId)!), this.idx, this.heatRefs(catId)); }
   status(): HeatRow['status'] {
@@ -74,8 +86,20 @@ export class EventView {
   }
 }
 
-export function fmtOf(c: CategoryRow): Format {
-  return { runs: c.runs, tricks: c.tricks, countRuns: c.count_runs, countTricks: c.count_tricks };
+export function fmtOf(c: CategoryRow, r?: RoundRow): Format {
+  const own = r?.runs != null ? r as { runs: number; tricks: number; count_runs: number; count_tricks: number } : c;
+  return {
+    runs: own.runs, tricks: own.tricks, countRuns: own.count_runs, countTricks: own.count_tricks,
+    maxRun: c.max_run == null ? null : Number(c.max_run), maxTrick: c.max_trick == null ? null : Number(c.max_trick),
+  };
+}
+
+/** «Gana por», «Necesita» o combinación. Con runs y trucos dice en cuál, porque pueden puntuarse sobre escalas distintas. */
+export function needText(need: Need, f: Format): string {
+  if (!need) return '';
+  if (need.kind === 'win') return `Gana por ${fmt2(need.by)}`;
+  if (need.kind === 'comb') return `Combinación: ${fmt2(need.target)}`;
+  return `Necesita ${fmt2(need.value)}${f.countRuns && f.countTricks ? (need.ride === 'R' ? ' en run' : ' en truco') : ''}`;
 }
 
 export const fmt2 = (v: number | null | undefined) =>

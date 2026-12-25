@@ -5,8 +5,7 @@ import { useEvent } from '@/lib/hooks';
 import { fmt2 } from '@/lib/derive';
 import { CronoRow } from '@/components/crono';
 import { formatCode } from '@/lib/scoring';
-import { fmtOf } from '@/lib/derive';
-import { Badge, EventHeader, EventHero, EventTabs, HeatRows, Loading, Timer } from '@/components/ui';
+import { Badge, EventHeader, EventHero, EventTabs, HeatRows, Loading, Out, Timer } from '@/components/ui';
 import { Icon } from '@/components/icons';
 
 export default function Live() {
@@ -29,7 +28,7 @@ export default function Live() {
             <Link key={h.id} className="heat live livecard" href={`/e/${id}/s/${h.id}`}>
               <div className="hh"><Badge status="live" /><Timer v={v} heat={h} /></div>
               <h2>{c.name}</h2>
-              <div className="sub">{v.heatName(h)} · {formatCode(fmtOf(c))}</div>
+              <div className="sub">{v.heatName(h)} · {formatCode(v.heatFormat(h))}</div>
               <div style={{ marginTop: 10 }}><HeatRows v={v} heat={h} /></div>
               <div className="more">Ver hoja de la serie<Icon n="next" /></div>
             </Link>
@@ -45,7 +44,7 @@ export default function Live() {
               <Link key={c.id} className="heat" href={`/e/${id}/c/${c.id}`}>
                 <div className="hh"><b>{c.name}</b><Badge status={done ? 'done' : hs.some(h => h.status === 'live') ? 'live' : 'scheduled'} text={done ? 'Resultados' : undefined} /></div>
                 {res.length && res[0].hasScores ? res.map(r => (
-                  <div key={r.athleteId} className={`hr${r.finalPosition === 1 ? ' lead' : ''}`}><span className="p">{r.finalPosition}</span><span>{v.athleteName(r.athleteId)}</span><span className="t">{fmt2(r.total)}</span></div>
+                  <div key={r.athleteId} className={`hr${r.finalPosition === 1 ? ' lead' : ''}`}><span className="p">{r.finalPosition || '–'}</span><span>{v.athleteName(r.athleteId)}</span><span className="t">{r.out ? <Out s={r.out} /> : fmt2(r.total)}</span></div>
                 )) : <div className="sub">{v.athletes(c.id).length} riders · {v.rounds(c.id).map(r => r.name).join(' → ')}</div>}
               </Link>
             );

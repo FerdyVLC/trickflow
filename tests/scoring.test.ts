@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ScoreIndex, athleteTotal, categoryResult, heatRanking, parseScore, qualifiers, rideValue, snakeSeed,
+  ScoreIndex, athleteTotal, categoryResult, cutLine, heatRanking, parseScore, rideValue, rideWarning, roundRanking, snakeSeed,
   type Format, type Rules, type ScoreRow, type HeatRef,
 } from '../lib/scoring';
 
@@ -58,7 +58,7 @@ describe('clasificación de la serie y nota necesaria', () => {
     const r = heatRanking(rules, park, new ScoreIndex(sc), 'p', ['a', 'b']);
     expect(r[0].athleteId).toBe('a');
     expect(r[0].need).toEqual({ kind: 'win', by: 2 });
-    expect(r[1].need).toEqual({ kind: 'need', value: 62.08 });
+    expect(r[1].need).toEqual({ kind: 'need', value: 62.08, ride: 'R' });
   });
   it('Street: sustituye su peor ride que cuenta del tipo más favorable', () => {
     const sc = [
@@ -68,7 +68,7 @@ describe('clasificación de la serie y nota necesaria', () => {
     const r = heatRanking(rules, street, new ScoreIndex(sc), 's', ['b', 'lead']);
     expect(r[1].total).toBe(69.9);
     // con una run: 76.2 - 12.8 + 0.01 = 63.41 ; con un truco: 76.2 - 57.1 + 0.01 = 19.11
-    expect(r[1].need).toEqual({ kind: 'need', value: 19.11 });
+    expect(r[1].need).toEqual({ kind: 'need', value: 19.11, ride: 'T' });
   });
   it('si un ride no basta, necesita combinación', () => {
     const sc = [...rows('c', 'a', [[90, 90, 90], null, [90, 90, 90]]), ...rows('c', 'b', [[5, 5, 5]])];
@@ -93,7 +93,7 @@ describe('rondas, progresión y resultado', () => {
   ];
   const idx0 = new ScoreIndex(sc);
   it('clasifican los mejores de la ronda, no de cada serie', () => {
-    expect(qualifiers(rules, park, idx0, heats, 0, 3)).toEqual(['a', 'd', 'c']);
+    expect(cutLine(rules, park, idx0, heats, 0, 3)).toEqual({ sure: ['a', 'd', 'c'], tied: [], places: 0 });
   });
   it('el resultado pone primero a los finalistas', () => {
     const all: HeatRef[] = [...heats, { id: 'fin', roundIdx: 1, number: 1, athleteIds: ['a', 'd', 'c'] }];
@@ -125,5 +125,83 @@ describe('entrada de notas', () => {
     expect(parseScore('101', 100)).toBeNull();
     expect(parseScore('-1', 100)).toBeNull();
     expect(parseScore('abc', 100)).toBeNull();
+  });
+});
+
+describe('formato distinto en cada ronda', () => {
+  it('semifinal de 2 runs y final de 2 runs + 3 trucos, como en Scooter Street', () => {
+    const semi: Format = { runs: 2, tricks: 0, countRuns: 1, countTricks: 0 };
+    const sc = [
+      ...rows('s', 'a', [[62.4, 62.4, 62.4], [64.4, 64.4, 64.4]]), ...rows('s', 'b', [[60, 60, 60]]),
+      ...rows('f', 'a', [[70, 70, 70], null, [80, 80, 80]]), ...rows('f', 'b', [[75, 75, 75]]),
+    ];
+    const heats: HeatRef[] = [
+      { id: 's', roundIdx: 0, number: 1, athleteIds: ['a', 'b'], format: semi },
+      { id: 'f', roundIdx: 1, number: 1, athleteIds: ['a', 'b'], format: street },
+    ];
+    const idx = new ScoreIndex(sc);
+    expect(roundRanking(rules, street, idx, heats, 0)[0]).toMatchObject({ athleteId: 'a', total: 64.4 });
+    expect(roundRanking(rules, street, idx, heats, 0)[0].rides.length).toBe(2);
+    expect(categoryResult(rules, street, idx, heats).map(r => r.total)).toEqual([150, 75]);
+  });
+});
+
+describe('escalas distintas para runs y trucos', () => {
+  const f: Format = { ...street, maxRun: 80, maxTrick: 20 };
+  it('no propone un truco por encima de su máximo', () => {
+    // Le faltan 30,01 puntos: con un truco (máx. 20) no llega, con una run de 70,01 sí
+    const sc = [...rows('h', 'a', [[60, 60, 60], null, [15, 15, 15]]), ...rows('h', 'b', [[40, 40, 40], null, [5, 5, 5]])];
+    expect(heatRanking(rules, f, new ScoreIndex(sc), 'h', ['a', 'b'])[1].need).toEqual({ kind: 'need', value: 70.01, ride: 'R' });
+  });
+  it('si no cabe en ninguna de las dos, necesita combinación', () => {
+    const sc = [...rows('h', 'a', [[80, 80, 80], null, [20, 20, 20]]), ...rows('h', 'b', [[10, 10, 10], null, [5, 5, 5]])];
+    expect(heatRanking(rules, f, new ScoreIndex(sc), 'h', ['a', 'b'])[1].need?.kind).toBe('comb');
+  });
+});
+
+describe('riders fuera del resultado', () => {
+  const sc = [...rows('h', 'a', [[50, 50, 50]]), ...rows('h', 'b', [[90, 90, 90]]), ...rows('h', 'c', [[40, 40, 40]])];
+  it('un descalificado va al final, sin puesto, y no cuenta como líder', () => {
+    const r = heatRanking(rules, park, new ScoreIndex(sc), 'h', ['a', 'b', 'c'], { b: 'dsq' });
+    expect(r.map(x => [x.athleteId, x.position, x.out])).toEqual([['a', 1, null], ['c', 2, null], ['b', 0, 'dsq']]);
+    expect(r[0].need).toEqual({ kind: 'win', by: 10 });
+    expect(r[2].need).toBeNull();
+  });
+  it('DNS en todos los rides equivale a no salir', () => {
+    const st = [0, 1, 2].map(ride => ({ heat_id: 'h', athlete_id: 'd', ride, approved: false, dns: true }));
+    const r = heatRanking(rules, park, new ScoreIndex(sc, st), 'h', ['a', 'd']);
+    expect(r[1]).toMatchObject({ athleteId: 'd', position: 0, out: 'dns' });
+  });
+  it('no clasifica ni ocupa plaza, y en el resultado queda al final de su ronda', () => {
+    const heats: HeatRef[] = [{ id: 'h', roundIdx: 0, number: 1, athleteIds: ['a', 'b', 'c'], outs: { b: 'dnf' } }];
+    expect(cutLine(rules, park, new ScoreIndex(sc), heats, 0, 2).sure).toEqual(['a', 'c']);
+    expect(categoryResult(rules, park, new ScoreIndex(sc), heats).map(r => r.finalPosition)).toEqual([1, 2, 0]);
+  });
+});
+
+describe('empates', () => {
+  const heats: HeatRef[] = [{ id: 'h', roundIdx: 0, number: 1, athleteIds: ['a', 'b', 'c', 'd'] }];
+  const idx = new ScoreIndex([['a', 70], ['b', 50], ['c', 50], ['d', 30]].flatMap(([a, x]) => rows('h', a as string, [[x, x, x] as number[]])));
+  it('en el corte no elige: devuelve los empatados y las plazas que quedan', () => {
+    expect(cutLine(rules, park, idx, heats, 0, 2)).toEqual({ sure: ['a'], tied: ['b', 'c'], places: 1 });
+  });
+  it('si el empate no cae en el corte, pasan todos', () => {
+    expect(cutLine(rules, park, idx, heats, 0, 3)).toMatchObject({ sure: ['a', 'b', 'c'], tied: [] });
+  });
+  it('los marca en la clasificación', () => {
+    expect(heatRanking(rules, park, idx, 'h', ['a', 'b', 'c', 'd']).map(r => r.tied)).toEqual([false, true, true, false]);
+  });
+});
+
+describe('panel y avisos al juez principal', () => {
+  const two = (a: number, b: number) => new ScoreIndex([a, b].map((value, k) => ({ heat_id: 'h', athlete_id: 'a', ride: 0, judge_id: J[k], value })));
+  it('con tamaño de panel 2, la nota cuenta con dos jueces de tres', () => {
+    expect(rideValue({ ...rules, panelSize: 2 }, two(50, 60), 'h', 'a', 0)).toMatchObject({ value: 55, complete: true, final: true });
+    expect(rideValue(rules, two(50, 60), 'h', 'a', 0)?.complete).toBe(false);
+  });
+  it('avisa del juez que falta y de diferencias de más del 15 % de la escala', () => {
+    expect(rideWarning(rules, park, 'R', rideValue(rules, two(50, 65), 'h', 'a', 0))).toEqual({ missing: ['j3'], spread: null });
+    expect(rideWarning(rules, park, 'R', rideValue(rules, two(50, 66), 'h', 'a', 0))).toEqual({ missing: ['j3'], spread: 16 });
+    expect(rideWarning(rules, { ...street, maxTrick: 20 }, 'T', rideValue({ ...rules, panelSize: 2 }, two(10, 14), 'h', 'a', 0))).toEqual({ missing: [], spread: 4 });
   });
 });
