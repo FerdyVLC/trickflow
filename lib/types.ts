@@ -61,14 +61,12 @@ export interface ResultDbRow {
   athlete: { rider_id: string | null; name: string; club: string | null } | null;
 }
 export interface CircuitRow {
-  id: string; owner_id: string; name: string; points: number[]; best_of: number | null; club_best: number | null; members_only: boolean; published: boolean; created_at: string;
+  id: string; owner_id: string; name: string; points: number[]; best_of: number | null; club_best: number | null; published: boolean; created_at: string;
   /** Clave de la categoría del evento: nombre con el que cuenta en el ranking, o null si no cuenta. */
   category_map: Record<string, string | null>;
   /** Puntos cuando compiten pocos, según cuántos son; con otro número se usa points. */
   points_small: Record<string, number[]>;
 }
-/** Patinador apuntado a la liga. rider es null si quien mira no puede ver su ficha. */
-export interface CircuitRiderRow { rider_id: string; rider: Pick<RiderRow, 'id' | 'name' | 'club'> | null }
 export interface CircuitEventRow { circuit_id: string; event_id: string; weight: number; event: Pick<EventRow, 'id' | 'name' | 'starts_on' | 'results_at' | 'published'> | null }
 
 export type EntryStatus = 'pending' | 'confirmed' | 'waitlist' | 'cancelled';

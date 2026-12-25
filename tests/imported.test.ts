@@ -18,6 +18,11 @@ describe('evento trasladado', () => {
   it('respeta el puesto publicado y deja al final a quien no salió', () => {
     expect(v.standing('c').map(r => [r.athleteId, r.finalPosition, r.total, r.out, r.tied])).toEqual([['bea', 1, 18.13, null, false], ['ana', 2, 18.13, null, false], ['cai', 0, 0, 'dns', false]]);
   });
+  it('el podio solo lleva a quien tiene puesto, con todos los empatados', () => {
+    expect(v.podium('c').map(r => r.athleteId)).toEqual(['bea', 'ana']);
+    const tie = new EventView({ ...v.b, imported: [row('ana', 3, 10), row('bea', 1, 30), row('cai', 2, 20), row('dani', 3, 10)] });
+    expect(tie.podium('c').map(r => r.finalPosition)).toEqual([1, 2, 3, 3]);
+  });
   it('está terminado aunque no tenga series', () => {
     expect(v.finished('c')).toBe(true);
     expect(v.stage()).toEqual({ status: 'done', text: 'Resultados publicados' });

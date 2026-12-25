@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from '@/lib/hooks';
-import { addRiderByName, addToLeague, deleteCircuit, loadCircuit, loadCompeting, loadMyEvents, loadProvisional, removeFromLeague, saveCircuit, setMembersOnly } from '@/lib/actions';
-import { DEFAULT_POINTS, formatSmall, nameKey, parsePoints, parseSmall, season } from '@/lib/season';
+import { deleteCircuit, loadCircuit, loadCompeting, loadMyEvents, loadProvisional, saveCircuit } from '@/lib/actions';
+import { DEFAULT_POINTS, byCategory, formatSmall, nameKey, parsePoints, parseSmall, season } from '@/lib/season';
 import { clubsCsv, download, fileName, seasonCsv } from '@/lib/export';
 import { Confirm, Header, Loading, MainTabs, Tie, run, toast } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -45,7 +45,7 @@ function Circuit() {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', again); };
   }, [live, load]);
   const events = useMemo(() => (d?.events ?? []).filter(e => e.event), [d]);
-  const s = useMemo(() => (d ? season(d.circuit, events.map(e => ({ id: e.event_id, weight: e.weight })), live && now ? [...d.results, ...now.rows] : d.results, d.circuit.members_only ? new Set(d.roster.map(r => r.rider_id)) : null) : null), [d, events, live, now]);
+  const s = useMemo(() => (d ? season(d.circuit, events.map(e => ({ id: e.event_id, weight: e.weight })), live && now ? [...d.results, ...now.rows] : d.results) : null), [d, events, live, now]);
   if (!d || !s) return <Loading error={error} />;
   const c = d.circuit, isOwner = c.owner_id === user?.id;
   const cur = s.categories.find(x => x.key === cat) ?? s.categories[0];
@@ -58,7 +58,7 @@ function Circuit() {
     try { if (navigator.share) await navigator.share({ title: c.name, url: url() }); else { await navigator.clipboard.writeText(url()); toast('Enlace de la liga copiado'); } }
     catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo compartir el enlace'); }
   }
-  const empty = <div className="empty card"><Icon n="trophy" /><h3>Todavía no hay puntos</h3>{c.members_only && !d.roster.length ? 'Solo suman los riders de la lista y aún no hay ninguno.' : live ? 'Saldrán con las primeras notas.' : 'Salen cuando empieza una de sus competiciones.'}{isOwner && !events.length && ' Elige qué eventos suman en Ajustes.'}</div>;
+  const empty = <div className="empty card"><Icon n="trophy" /><h3>Todavía no hay puntos</h3>{live ? 'Saldrán con las primeras notas.' : 'Salen cuando empieza una de sus competiciones.'}{isOwner && !events.length && ' Elige qué eventos suman en Ajustes.'}</div>;
   return (
     <>
       <Header title={c.name} sub={[`${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`, c.best_of ? c.best_of === 1 ? 'cuenta el mejor resultado' : `cuentan los ${c.best_of} mejores resultados` : 'cuentan todos los resultados'].join(' · ')} back="/rankings"
@@ -95,7 +95,7 @@ function Circuit() {
           <Link key={e.event_id} className="item" href={`/e/${e.event_id}`}><span className="tx"><b>{e.event!.name}</b><span className="sub">{[dateOf(e.event!.starts_on), Number(e.weight) !== 1 && `puntos × ${pts(Number(e.weight))}`].filter(Boolean).join(' · ')}</span></span>
             <span className={`st${e.event!.results_at && !d.open.includes(e.event_id) ? ' done' : ''}`}>{d.open.includes(e.event_id) ? 'Provisional' : e.event!.results_at ? 'Resultados' : 'Pendiente'}</span><Icon n="next" /></Link>
         ))}</div>)}
-        {tab === 'riders' && isOwner && <Riders d={d} onChange={load} />}
+        {tab === 'riders' && isOwner && <Riders d={d} />}
         {tab === 'ajustes' && isOwner && <Settings d={d} onSaved={load} />}
         </div>
         {!waiting && <article className="paper onlyprint">
@@ -109,38 +109,19 @@ function Circuit() {
   );
 }
 
-/** Patinadores de la liga: todos los que compiten en sus eventos o solo los de la lista. */
-function Riders({ d, onChange }: { d: Data; onChange: () => Promise<void> }) {
-  const c = d.circuit, only = c.members_only;
-  const [comp, setComp] = useState<Awaited<ReturnType<typeof loadCompeting>> | null>(null);
-  const [f, setF] = useState({ name: '', club: '' });
+/** Patinadores de la liga: todos los que compiten en sus eventos. */
+function Riders({ d }: { d: Data }) {
+  const [list, setList] = useState<Awaited<ReturnType<typeof loadCompeting>> | null>(null);
   const ids = d.events.map(e => e.event_id).join();
-  useEffect(() => { loadCompeting(ids ? ids.split(',') : []).then(setComp, e => { setComp([]); toast((e as Error).message); }); }, [ids]);
-  if (!comp) return <div className="sk" style={{ height: 200 }} />;
-  const listed = new Set(d.roster.map(r => r.rider_id)), known = new Set(comp.map(r => r.id));
-  const all = [...comp, ...d.roster.flatMap(r => (r.rider && !known.has(r.rider_id) ? [{ ...r.rider, events: 0 }] : []))].sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  const left = comp.filter(r => !listed.has(r.id)).map(r => r.id);
-  const act = async (fn: () => Promise<unknown>, msg?: string) => { const good = await run(fn, msg); await onChange(); return good; };
-  const sub = (r: (typeof all)[number]) => [r.club, r.events ? `${r.events} ${r.events === 1 ? 'evento' : 'eventos'}` : 'aún no ha competido'].filter(Boolean).join(' · ');
+  useEffect(() => { loadCompeting(ids ? ids.split(',') : []).then(setList, e => { setList([]); toast((e as Error).message); }); }, [ids]);
+  if (!list) return <div className="sk" style={{ height: 200 }} />;
+  if (!list.length) return <div className="empty card"><Icon n="user" /><h3>Aún no hay riders</h3>Aparecen al apuntarlos en los eventos de la liga.</div>;
   return <>
-    <div className="seg" style={{ marginBottom: 12 }}>
-      <button className={only ? '' : 'on'} aria-pressed={!only} onClick={() => only && act(() => setMembersOnly(c.id, false), 'Suman todos los que compiten')}>Suman todos</button>
-      {/* La primera vez, la lista empieza con los que ya compiten para no vaciar el ranking */}
-      <button className={only ? 'on' : ''} aria-pressed={only} onClick={() => !only && act(async () => { if (!d.roster.length) await addToLeague(c.id, left); await setMembersOnly(c.id, true); }, 'Suman solo los de la lista')}>Solo los que elija</button>
-    </div>
-    <p className="sub">{only ? 'Solo suman los riders marcados. Los demás conservan su puesto en cada competición, así que los puntos de ese puesto no pasan a otro.' : 'Cualquiera que compita en un evento de la liga entra solo en el ranking.'}</p>
-    {only && <form className="card" style={{ marginBottom: 14 }} onSubmit={async e => { e.preventDefault(); if (f.name.trim() && await act(() => addRiderByName(c.id, f.name.trim(), f.club.trim()), `${f.name.trim()} está en la liga`)) setF({ name: '', club: '' }); }}>
-      <label className="f" htmlFor="ln">Apuntar a un rider</label>
-      <div className="cols wide"><input id="ln" type="text" required maxLength={120} placeholder="Nombre y apellidos" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
-        <input type="text" aria-label="Club o ciudad" maxLength={120} placeholder="Club o ciudad (opcional)" value={f.club} onChange={e => setF({ ...f, club: e.target.value })} /></div>
-      <p className="hint" style={{ margin: '8px 0 12px' }}>Puede no haber competido todavía. Cuando lo apuntes en un evento con el mismo nombre, sus resultados se enlazan solos.</p>
-      <button className="btn y full" type="submit">Apuntar</button>
-    </form>}
-    <div className="sec"><h2>{only ? `${d.roster.length} en la liga` : `${comp.length} ${comp.length === 1 ? 'rider' : 'riders'}`}</h2>{only && left.length > 0 && <button className="btn ghost sm" onClick={() => act(() => addToLeague(c.id, left), 'Riders añadidos')}>Marcar a todos</button>}</div>
-    {!(only ? all : comp).length ? <div className="empty card"><Icon n="user" /><h3>Aún no hay riders</h3>Aparecen al apuntarlos en los eventos de la liga.</div>
-      : <div className="group">{(only ? all : all.filter(r => r.events)).map(r => only
-        ? <label key={r.id} className="pick"><input type="checkbox" checked={listed.has(r.id)} onChange={e => { const on = e.target.checked; act(() => (on ? addToLeague(c.id, [r.id]) : removeFromLeague(c.id, r.id))); }} /><span><b>{r.name}</b><span className="sub">{sub(r)}</span></span></label>
-        : <Link key={r.id} className="item" href={`/r/${r.id}`}><span className="tx"><b>{r.name}</b><span className="sub">{sub(r)}</span></span><Icon n="next" /></Link>)}</div>}
+    <div className="sec"><h2>{list.length} {list.length === 1 ? 'rider' : 'riders'}</h2></div>
+    <p className="sub">Quien compite en un evento de la liga entra solo en el ranking.</p>
+    <div className="group">{[...list].sort((a, b) => a.name.localeCompare(b.name, 'es')).map(r => (
+      <Link key={r.id} className="item" href={`/r/${r.id}`}><span className="tx"><b>{r.name}</b><span className="sub">{[r.club, `${r.events} ${r.events === 1 ? 'evento' : 'eventos'}`].filter(Boolean).join(' · ')}</span></span><Icon n="next" /></Link>
+    ))}</div>
   </>;
 }
 
@@ -152,7 +133,7 @@ function Settings({ d, onSaved }: { d: Data; onSaved: () => Promise<void> }) {
   const [mine, setMine] = useState<NonNullable<CircuitEventRow['event']>[] | null>(null);
   const [ask, setAsk] = useState(false);
   useEffect(() => { loadMyEvents(c.owner_id).then(setMine, () => setMine([])); }, [c.owner_id]);
-  const labels = [...new Map(d.results.map(r => [nameKey(r.label), r.label]))].sort((a, b) => a[1].localeCompare(b[1], 'es', { numeric: true }));
+  const labels = [...new Map(d.results.map(r => [nameKey(r.label), r.label]))].sort((a, b) => byCategory(a[1], b[1]) || a[1].localeCompare(b[1], 'es', { numeric: true }));
   function setLabel(k: string, to: string) {
     const map = { ...f.map };
     if (to === k) delete map[k]; else map[k] = to === '' ? null : labels.find(l => l[0] === to)![1];
