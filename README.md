@@ -12,9 +12,10 @@ Stack: **Next.js 16 (App Router) + Supabase (Postgres, Auth, Realtime) + Vercel*
 |---|---|
 | Lógica de puntuación (formato por ronda, escalas de run y truco, media y tamaño del panel, excluir alta/baja, aprobación, DNS/DNF/DSQ, "Gana por / Necesita", tabla de ronda, empates (elegir o clasificar a todos en el corte, puesto compartido en la final), resultado, avisos al juez principal, subcategorías, sorteo en serpiente) | `lib/scoring.ts` + tests en `tests/` |
 | Cronograma (días, pistas, pausas, horas fijas, retrasos) y exportación a CSV | `lib/schedule.ts`, `lib/export.ts` + tests en `tests/` |
+| Inscripción online (plazo, edades, plazas y lista de espera; los datos personales solo los lee el director) | `lib/registration.ts`, `supabase/migrations/0006_inscripciones.sql` |
 | Esquema de base de datos, permisos por rol (RLS), validación de notas, invitaciones, tiempo real | `supabase/migrations/` |
 | Pruebas de permisos contra Postgres | `supabase/tests/` |
-| Pantallas: eventos, nuevo evento, en vivo, pizarra para proyectar, cronograma editable, imprimir y exportar, categorías (sorteo, riders, tabla de ronda, resultado, formato), hoja de serie, cambios de riders con el sorteo hecho, juez (teclado numérico), juez principal con cronómetro, gestión (equipo e invitaciones, ajustes), cuenta | `app/` |
+| Pantallas: eventos, nuevo evento, en vivo, pizarra para proyectar, cronograma editable, inscripción pública y su gestión, imprimir y exportar, categorías (sorteo, riders, tabla de ronda, resultado, formato), hoja de serie, cambios de riders con el sorteo hecho, juez (teclado numérico), juez principal con cronómetro, gestión (equipo e invitaciones, ajustes), cuenta | `app/` |
 | Sistema visual (colores, navegación, tarjetas), iconos y app instalable en el móvil | `app/globals.css`, `components/icons.tsx`, `app/manifest.ts` |
 
 Roles: **director** (dueño o invitado como director: configura todo), **juez principal** (inicia y cierra series, lleva el cronómetro, aprueba y corrige notas, DNS/DNF/DSQ), **juez** (solo puntúa, solo sus notas, solo en series en marcha y hasta que se aprueban). El público ve resultados si el evento es público; con aprobación obligatoria, solo las notas aprobadas.
@@ -37,7 +38,7 @@ Roles: **director** (dueño o invitado como director: configura todo), **juez pr
 
 - `npm test`: tests de la lógica de puntuación.
 - `npm run typecheck` y `npm run build`: comprobaciones de tipos y compilación.
-- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después las migraciones, `supabase/tests/01_rls_checks.sql` y `supabase/tests/02_resultado_correcto.sql`. `03_dia_del_evento.sql` va después de 01 en otra base, porque 02 borra el evento.
+- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después las migraciones, `supabase/tests/01_rls_checks.sql` y `supabase/tests/02_resultado_correcto.sql`. `03_dia_del_evento.sql` y `04_inscripciones.sql` van después de 01, cada una en otra base, porque 02 borra el evento.
 
 ## Pendiente (siguientes pasos)
 

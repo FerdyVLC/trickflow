@@ -66,6 +66,7 @@ function Draw({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean })
   const maxR = Math.max(...hs.map(h => v.roundIdx(h)));
   const roundDone = hs.filter(h => v.roundIdx(h) === maxR).every(h => h.status === 'done');
   const next = rounds[maxR + 1];
+  const direct = next ? v.entering(c.id, next.idx).length : 0;
   const heatIds = new Set(hs.map(h => h.id));
   const cut = isDir && next && roundDone ? v.cutLine(c.id, maxR, rounds[maxR].advance || 1) : null;
   const picked = chosen.filter(a => cut?.tied.includes(a));
@@ -81,7 +82,7 @@ function Draw({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean })
   return (
     <>
       {isDir && (next || untouched) && <div className="bar">
-        {next && <button className="btn y" disabled={!roundDone || tieOpen} onClick={() => run(() => drawNextRound(v, c, picked), `${next.name} generada`)}>Generar {next.name} (pasan {cut?.tied.length && !tieOpen ? cut.sure.length + picked.length : rounds[maxR].advance})</button>}
+        {next && <button className="btn y" disabled={!roundDone || tieOpen} onClick={() => run(() => drawNextRound(v, c, picked), `${next.name} generada`)}>Generar {next.name} (pasan {cut?.tied.length && !tieOpen ? cut.sure.length + picked.length : rounds[maxR].advance}{direct > 0 && ` y ${direct} directo${direct > 1 ? 's' : ''}`})</button>}
         {untouched && <button className="btn ghost" onClick={() => setAsk(true)}>Rehacer sorteo</button>}
       </div>}
       {cut && cut.tied.length > 0 && <div className="card" style={{ marginBottom: 12 }}>
@@ -116,9 +117,10 @@ function Draw({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean })
 function Riders({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean }) {
   const [name, setName] = useState(''), [club, setClub] = useState(''), [bulk, setBulk] = useState(''), [div, setDiv] = useState('');
   const [del, setDel] = useState<string | null>(null);
-  const [ed, setEd] = useState<{ id: string; name: string; club: string; division: string } | null>(null);
+  const [ed, setEd] = useState<{ id: string; name: string; club: string; division: string; entry_round: number } | null>(null);
   const as = v.athletes(c.id);
   const locked = v.heats(c.id).length > 0;
+  const rounds = v.rounds(c.id);
   const known = v.divisions(c.id).filter((d): d is string => !!d);
   async function addOne(e?: React.FormEvent) {
     e?.preventDefault();
@@ -132,7 +134,7 @@ function Riders({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean 
   async function saveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!ed?.name.trim()) return;
-    if (await run(() => updateAthlete(ed.id, { name: ed.name.trim(), club: ed.club.trim() || null, division: ed.division.trim() || null }), 'Rider guardado')) setEd(null);
+    if (await run(() => updateAthlete(ed.id, { name: ed.name.trim(), club: ed.club.trim() || null, division: ed.division.trim() || null, entry_round: ed.entry_round }), 'Rider guardado')) setEd(null);
   }
   return (
     <>
@@ -154,18 +156,22 @@ function Riders({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean 
       </form>}
       {isDir && locked && <div className="note">El sorteo ya está hecho. Para que un rider nuevo compita, abre su serie, pulsa «Cambiar riders» y añádelo.</div>}
       <div className="sec"><h3>{as.length} riders</h3>{isDir && as.length > 1 && !locked && <button className="btn ghost sm" onClick={() => run(() => reorderAthletes(as.map(a => [Math.random(), a.id] as const).sort((x, y) => x[0] - y[0]).map(x => x[1])))}>Mezclar orden</button>}</div>
+      {isDir && !locked && as.length > 1 && <p className="sub">Los primeros de la lista son los cabezas de serie: el sorteo los reparte entre las series y salen los últimos.</p>}
       <div className="group">{as.map((a, i) => ed?.id === a.id ? (
         <form key={a.id} className="pe" style={{ paddingTop: 14 }} onSubmit={saveEdit}>
           <div className="cols wide">
             <input type="text" aria-label="Nombre" value={ed.name} onChange={e => setEd({ ...ed, name: e.target.value })} />
             <input type="text" aria-label="Club" placeholder="Club o ciudad" value={ed.club} onChange={e => setEd({ ...ed, club: e.target.value })} />
             <input type="text" aria-label="Subcategoría del rider" list="divs" placeholder="Subcategoría" value={ed.division} onChange={e => setEd({ ...ed, division: e.target.value })} />
+            {rounds.length > 1 && <select aria-label="Ronda en la que entra" value={ed.entry_round} onChange={e => setEd({ ...ed, entry_round: Number(e.target.value) })}>
+              {rounds.map(r => <option key={r.id} value={r.idx}>{r.idx ? `Entra directo en ${r.name}` : `Entra en ${r.name}`}</option>)}</select>}
           </div>
           <div className="bar" style={{ marginBottom: 0 }}><button className="btn y" type="submit">Guardar</button><button className="btn ghost" type="button" onClick={() => setEd(null)}>Cancelar</button></div>
         </form>
       ) : (
-        <div key={a.id} className="item"><span className="av">{i + 1}</span><span className="tx"><b>{a.name}</b>{(a.club || a.division) && <span className="sub">{[a.club, a.division].filter(Boolean).join(' · ')}</span>}</span>
-          {isDir && <><button className="lnk" aria-label={`Editar ${a.name}`} onClick={() => setEd({ id: a.id, name: a.name, club: a.club ?? '', division: a.division ?? '' })}>Editar</button>
+        <div key={a.id} className="item"><span className="av">{i + 1}</span><span className="tx"><b>{a.name}</b>{(a.club || a.division || a.entry_round > 0) && <span className="sub">{[a.club, a.division, a.entry_round > 0 && rounds.length > 1 && `Directo a ${rounds[Math.min(a.entry_round, rounds.length - 1)].name}`].filter(Boolean).join(' · ')}</span>}</span>
+          {isDir && !locked && as.length > 1 && <button className="x" aria-label={`Subir ${a.name}`} disabled={!i} onClick={() => { const n = as.map(x => x.id); [n[i - 1], n[i]] = [n[i], n[i - 1]]; run(() => reorderAthletes(n)); }}><Icon n="up" /></button>}
+          {isDir && <><button className="lnk" aria-label={`Editar ${a.name}`} onClick={() => setEd({ id: a.id, name: a.name, club: a.club ?? '', division: a.division ?? '', entry_round: Math.min(a.entry_round ?? 0, rounds.length - 1) })}>Editar</button>
             <button className="x" aria-label={`Quitar ${a.name}`} onClick={() => setDel(a.id)}><Icon n="close" /></button></>}</div>
       ))}</div>
       {del && <Confirm title={`¿Quitar a ${v.athleteName(del)}?`} text="Se borran también sus notas." ok="Quitar" onNo={() => setDel(null)} onYes={() => { const x = del; setDel(null); run(() => removeAthlete(x)); }} />}

@@ -1,4 +1,3 @@
-grant all on all tables in schema public to authenticated, anon;
 \set ON_ERROR_STOP 0
 insert into auth.users(id,email) values
  ('00000000-0000-0000-0000-00000000000d','dir@x.es'),

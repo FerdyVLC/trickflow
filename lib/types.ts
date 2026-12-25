@@ -9,7 +9,11 @@ export interface EventRow {
   place: string | null; max_score: number; drop_high_low: boolean; require_approval: boolean; hide_names: boolean;
   changeover_min: number; panel_size: number | null; published: boolean; created_at: string;
   schedule: PlanItem[]; tracks: string[];
+  reg_open: boolean; reg_opens_at: string | null; reg_closes_at: string | null; reg_approval: boolean;
+  reg_max_categories: number | null; reg_age_year: boolean; reg_info: string | null; reg_fields: RegField[];
 }
+/** Pregunta propia del formulario de inscripción. */
+export interface RegField { id: string; label: string; required: boolean }
 export interface MemberRow { event_id: string; user_id: string; role: Role; display_name: string }
 export interface InviteRow { id: string; event_id: string; email: string; role: Role; display_name: string }
 export interface CategoryRow {
@@ -18,6 +22,7 @@ export interface CategoryRow {
   max_run: number | null; max_trick: number | null;
   /** Segundos de una run para el cronómetro; null = sin cuenta atrás. */
   run_seconds: number | null;
+  min_age: number | null; max_age: number | null; capacity: number | null;
 }
 export interface RoundRow {
   id: string; event_id: string; category_id: string; idx: number; name: string; heat_size: number; advance: number;
@@ -26,13 +31,28 @@ export interface RoundRow {
 }
 export interface AthleteRow { id: string; event_id: string; category_id: string; name: string; club: string | null; seed: number;
   /** Subcategoría: compite en el mismo sorteo y tiene su propio resultado. */
-  division: string | null }
+  division: string | null;
+  /** Ronda en la que entra; 0 = la primera. */
+  entry_round: number }
 /** Rider en pista. start: hora del servidor en ms, o null si está en pausa; left: ms que quedaban entonces; sec 0 = sin cuenta atrás. */
 export interface Clock { a: string; r: number; sec: number; start: number | null; left: number }
 export interface HeatRow { id: string; event_id: string; category_id: string; round_id: string; number: number; status: HeatStatus; started_at: string | null; ended_at: string | null; clock: Clock | null }
 export interface HeatAthleteRow { heat_id: string; athlete_id: string; event_id: string; start_order: number; status: OutStatus | null }
 export interface ScoreDbRow { heat_id: string; athlete_id: string; ride: number; judge_id: string; event_id: string; value: number }
 export interface RideStatusDbRow { heat_id: string; athlete_id: string; ride: number; event_id: string; approved: boolean; dns: boolean }
+
+export type EntryStatus = 'pending' | 'confirmed' | 'waitlist' | 'cancelled';
+/** Datos privados: solo los lee el director. */
+export interface RegistrationRow {
+  id: string; event_id: string; name: string; club: string | null; birth: string; email: string; phone: string | null; guardian: string | null;
+  answers: Record<string, string>; paid: boolean; created_at: string;
+  entries: { category_id: string; status: EntryStatus; athlete_id: string | null; n: number }[];
+}
+/** Lo que ve quien tiene el enlace privado de su inscripción. */
+export interface RegistrationStatus {
+  event_id: string; name: string; paid: boolean;
+  entries: { category_id: string; category: string; status: EntryStatus; drawn: boolean; place: number | null }[];
+}
 
 export interface EventBundle {
   event: EventRow;
