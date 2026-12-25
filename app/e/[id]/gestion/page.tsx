@@ -1,14 +1,14 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { DISCIPLINES, type EventView } from '@/lib/derive';
-import { regState } from '@/lib/registration';
-import { createCategory, deleteEvent, invite, moveCategories, removeMember, updateEvent } from '@/lib/actions';
+import { regState, when } from '@/lib/registration';
+import { createCategory, deleteEvent, invite, loadResults, moveCategories, publishResults, removeMember, updateEvent } from '@/lib/actions';
 import { Confirm, EventHeader, EventTabs, Loading, initials, run } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import type { Role } from '@/lib/types';
+import type { ResultDbRow, Role } from '@/lib/types';
 
 const ROLE_LABEL: Record<Role, string> = { judge: 'Juez del panel', head_judge: 'Juez principal', director: 'Director' };
 
@@ -30,6 +30,7 @@ export default function Admin() {
           <Link className="item" href={`/e/${id}/imprimir`}><span className="av"><Icon n="download" /></span><span className="tx"><b>Imprimir y exportar</b><span className="sub">Cronograma, sorteo, hojas de jueces y resultados</span></span><Icon n="next" /></Link>
         </div>
         {!isDir ? <div className="note" style={{ marginTop: 20 }}>Solo el director del evento puede cambiar la configuración.{!user && <> <Link href={`/login?next=/e/${id}/gestion`}>Entrar</Link></>}</div> : <>
+          <Publish v={v} />
           <Cats v={v} />
           <Team v={v} />
           <Settings v={v} />
@@ -38,6 +39,33 @@ export default function Admin() {
       <EventTabs id={id} active="gestion" />
     </>
   );
+}
+
+/** Fija el resultado oficial, que es el que cuenta para los rankings y el historial de cada rider. */
+function Publish({ v }: { v: EventView }) {
+  const ev = v.b.event;
+  const [saved, setSaved] = useState<ResultDbRow[] | null>(null);
+  const [ask, setAsk] = useState(false);
+  const load = useCallback(() => (ev.results_at ? loadResults([ev.id]).then(setSaved, () => setSaved(null)) : setSaved([])), [ev.id, ev.results_at]);
+  useEffect(() => { load(); }, [load]);
+  if (!v.b.heats.length) return null;
+  const rows = v.official(), left = v.categories().filter(c => !v.finished(c.id));
+  const sign = (l: Pick<ResultDbRow, 'athlete_id' | 'label' | 'position' | 'total' | 'out' | 'tied'>[]) => JSON.stringify(l.map(r => [r.athlete_id, r.label, r.position, Number(r.total).toFixed(2), r.out, r.tied]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+  const stale = !!ev.results_at && !!saved && sign(saved) !== sign(rows);
+  const done = !!ev.results_at && !stale;
+  const send = (list: typeof rows, msg: string) => run(async () => { await publishResults(ev.id, list); await loadResults([ev.id]).then(setSaved); }, msg);
+  return <>
+    <div className="sec"><h2>Resultados oficiales</h2>{ev.results_at && <span className="st done">Publicados</span>}</div>
+    <div className="card">
+      <p>{stale ? 'El resultado ha cambiado desde que lo publicaste. Publícalo otra vez para actualizar los rankings.'
+        : done ? `Publicados el ${when(ev.results_at!)}. Cuentan para los rankings y salen en la ficha de cada rider.`
+          : 'Al publicarlos cuentan para los rankings y salen en la ficha de cada rider.'}</p>
+      {left.length > 0 && <p className="sub">Faltan por terminar: {left.map(c => c.name).join(', ')}. Solo se publican las categorías terminadas.</p>}
+      {!done && <button className="btn y full" disabled={!rows.length} onClick={() => send(rows, 'Resultados publicados')}>{ev.results_at ? 'Publicar los cambios' : 'Publicar resultados'}</button>}
+      {ev.results_at && <button className="btn danger full" onClick={() => setAsk(true)}>Retirar resultados</button>}
+    </div>
+    {ask && <Confirm title="¿Retirar los resultados?" text="Dejan de contar para los rankings y de salir en las fichas. Las notas no se borran y puedes publicarlos otra vez." ok="Retirar" onNo={() => setAsk(false)} onYes={() => { setAsk(false); send([], 'Resultados retirados'); }} />}
+  </>;
 }
 
 function Cats({ v }: { v: EventView }) {

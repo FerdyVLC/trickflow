@@ -11,6 +11,8 @@ export interface EventRow {
   schedule: PlanItem[]; tracks: string[];
   reg_open: boolean; reg_opens_at: string | null; reg_closes_at: string | null; reg_approval: boolean;
   reg_max_categories: number | null; reg_age_year: boolean; reg_info: string | null; reg_fields: RegField[];
+  /** Cuándo se publicaron los resultados oficiales; null = sin publicar. */
+  results_at: string | null;
 }
 /** Pregunta propia del formulario de inscripción. */
 export interface RegField { id: string; label: string; required: boolean }
@@ -33,13 +35,28 @@ export interface AthleteRow { id: string; event_id: string; category_id: string;
   /** Subcategoría: compite en el mismo sorteo y tiene su propio resultado. */
   division: string | null;
   /** Ronda en la que entra; 0 = la primera. */
-  entry_round: number }
+  entry_round: number;
+  /** Ficha única del rider, la misma en todos los eventos del organizador. */
+  rider_id: string | null }
 /** Rider en pista. start: hora del servidor en ms, o null si está en pausa; left: ms que quedaban entonces; sec 0 = sin cuenta atrás. */
 export interface Clock { a: string; r: number; sec: number; start: number | null; left: number }
 export interface HeatRow { id: string; event_id: string; category_id: string; round_id: string; number: number; status: HeatStatus; started_at: string | null; ended_at: string | null; clock: Clock | null }
 export interface HeatAthleteRow { heat_id: string; athlete_id: string; event_id: string; start_order: number; status: OutStatus | null }
 export interface ScoreDbRow { heat_id: string; athlete_id: string; ride: number; judge_id: string; event_id: string; value: number }
 export interface RideStatusDbRow { heat_id: string; athlete_id: string; ride: number; event_id: string; approved: boolean; dns: boolean }
+
+export interface RiderRow { id: string; owner_id: string; name: string; club: string | null }
+/** Resultado oficial publicado. */
+export interface ResultDbRow {
+  event_id: string; category_id: string; athlete_id: string; label: string; position: number | null; total: number | null; out: OutStatus | null; tied: boolean;
+  athlete: { rider_id: string | null; name: string; club: string | null } | null;
+}
+export interface CircuitRow {
+  id: string; owner_id: string; name: string; points: number[]; best_of: number | null; club_best: number | null; published: boolean; created_at: string;
+  /** Clave de la categoría del evento: nombre con el que cuenta en el ranking, o null si no cuenta. */
+  category_map: Record<string, string | null>;
+}
+export interface CircuitEventRow { circuit_id: string; event_id: string; weight: number; event: Pick<EventRow, 'id' | 'name' | 'starts_on' | 'results_at' | 'published'> | null }
 
 export type EntryStatus = 'pending' | 'confirmed' | 'waitlist' | 'cancelled';
 /** Datos privados: solo los lee el director. */

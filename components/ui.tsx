@@ -53,9 +53,10 @@ export function EventTabs({ id, active }: { id: string; active: '' | 'categorias
   return <Tabs label="Evento" items={t.map(([k, name, icon]) => ({ href: `/e/${id}${k ? '/' + k : ''}`, name, icon, on: active === k }))} />;
 }
 
-export function MainTabs({ active }: { active: 'eventos' | 'nuevo' | 'cuenta' }) {
+export function MainTabs({ active }: { active: 'eventos' | 'rankings' | 'nuevo' | 'cuenta' }) {
   return <Tabs label="Principal" items={[
     { href: '/', name: 'Eventos', icon: 'calendar', on: active === 'eventos' },
+    { href: '/rankings', name: 'Rankings', icon: 'trophy', on: active === 'rankings' },
     { href: '/nuevo', name: 'Nuevo', icon: 'plus', on: active === 'nuevo' },
     { href: '/cuenta', name: 'Cuenta', icon: 'user', on: active === 'cuenta' },
   ]} />;
@@ -87,7 +88,7 @@ export function EventHero({ v }: { v: EventView }) {
       <svg className="line" viewBox="0 0 270 170" fill="none" aria-hidden="true">
         <path d="M10 128c70 0 66-92 134-92 46 0 50 38 140 38" stroke="#ffd21f" strokeWidth="15" strokeLinecap="round" />
       </svg>
-      <Badge status={v.status()} />
+      <Badge {...v.stage()} />
       <h1>{e.name}</h1>
       <div className="facts">
         <span><Icon n="wheel" />{e.discipline}</span>

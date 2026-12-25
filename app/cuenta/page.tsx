@@ -18,6 +18,7 @@ export default function Account() {
         {!ready ? <div className="sk" style={{ height: 72 }} /> : user ? (
           <div className="group">
             <div className="item"><span className="av">{initials(user.email ?? '')}</span><span className="tx"><b>{user.email}</b><span className="sub">Sesión abierta en este dispositivo</span></span></div>
+            <Link className="item" href="/riders"><Icon n="list" /><span className="tx"><b>Mis riders</b><span className="sub">Fichas de los riders de tus eventos</span></span><Icon n="next" /></Link>
             <button className="item" onClick={signOut}><Icon n="logout" /><span className="tx"><b>Salir</b></span></button>
           </div>
         ) : (
