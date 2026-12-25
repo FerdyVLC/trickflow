@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useNow } from '@/lib/hooks';
-import { EVENT_LABEL, HEAT_LABEL, fmt2, type EventView } from '@/lib/derive';
+import { EVENT_LABEL, HEAT_LABEL, fmt2, needText, type EventView } from '@/lib/derive';
+import { OUT_LABEL, type OutStatus } from '@/lib/scoring';
 import type { HeatRow, HeatStatus } from '@/lib/types';
 import { setHeatStatus } from '@/lib/actions';
 import { Icon, type IconName } from './icons';
@@ -112,14 +113,23 @@ export function Timer({ v, heat }: { v: EventView; heat: HeatRow }) {
   return <span className="timer" style={ms < 0 ? { color: 'var(--r)' } : undefined}>{ms < 0 ? '+' : ''}{String(Math.floor(s / 60)).padStart(2, '0')}:{String(s % 60).padStart(2, '0')}</span>;
 }
 
+export const Tie = () => <span className="tie">Empate</span>;
+const OUT_TITLE: Record<OutStatus, string> = { dns: 'No salió', dnf: 'No terminó', dsq: 'Descalificado' };
+export const Out = ({ s }: { s: OutStatus }) => <abbr className="out" title={OUT_TITLE[s]}>{OUT_LABEL[s]}</abbr>;
+
+/** Total de un rider. Si empata con otro, la nota va resaltada. */
+export const Total = ({ r }: { r: { out: OutStatus | null; hasScores: boolean; total: number; tied: boolean } }) =>
+  r.out ? <Out s={r.out} /> : !r.hasScores ? <>–</> : r.tied ? <mark className="tv">{fmt2(r.total)}</mark> : <>{fmt2(r.total)}</>;
+
 export function HeatRows({ v, heat }: { v: EventView; heat: HeatRow }) {
+  const f = v.heatFormat(heat);
   return <>{v.heatRanking(heat).map(r => (
     <div key={r.athleteId} className={`hr${r.position === 1 && r.hasScores ? ' lead' : ''}`}>
-      <span className="p">{r.hasScores ? r.position : '–'}</span>
-      <span>{v.athleteName(r.athleteId)}
-        {r.hasScores && r.need && <span className="nd">{r.need.kind === 'win' ? `Gana por ${fmt2(r.need.by)}` : r.need.kind === 'need' ? `Necesita ${fmt2(r.need.value)}` : 'Necesita combinación'}</span>}
+      <span className="p">{r.hasScores && !r.out ? r.position : '–'}</span>
+      <span>{v.athleteName(r.athleteId)}{r.tied && <Tie />}
+        {r.hasScores && r.need && <span className="nd">{needText(r.need, f)}</span>}
       </span>
-      <span className="t">{r.hasScores ? fmt2(r.total) : '–'}</span>
+      <span className="t"><Total r={r} /></span>
     </div>
   ))}</>;
 }

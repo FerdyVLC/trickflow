@@ -3,12 +3,12 @@ import Link from 'next/link';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
-import { fmt2, fmtOf, type EventView } from '@/lib/derive';
-import { PRESETS, formatCode, type PresetKey } from '@/lib/scoring';
+import { fmt2, type EventView } from '@/lib/derive';
+import { PRESETS, tieSolved, type PresetKey } from '@/lib/scoring';
 import {
-  addAthletes, clearDraw, deleteCategory, drawFirstRound, drawNextRound, removeAthlete, reorderAthletes, saveCategory, type CategoryDraft,
+  addAthletes, clearDraw, deleteCategory, drawFirstRound, drawNextRound, removeAthlete, reorderAthletes, saveCategory, type CategoryDraft, type RoundFormat,
 } from '@/lib/actions';
-import { Badge, Confirm, EventTabs, Header, HeatRows, Loading, run } from '@/components/ui';
+import { Badge, Confirm, EventTabs, Header, HeatRows, Loading, Tie, Total, run } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import type { CategoryRow } from '@/lib/types';
 
@@ -35,7 +35,7 @@ function CategoryPage() {
   const tabs = TABS.filter(([k]) => isDir || k !== 'formato');
   return (
     <>
-      <Header title={c.name} bar={v.b.event.name} sub={`${PRESETS[c.preset]?.name} · ${formatCode(fmtOf(c))}`} back={`/e/${id}/categorias`} />
+      <Header title={c.name} bar={v.b.event.name} sub={`${PRESETS[c.preset]?.name} · ${v.formatText(c.id)}`} back={`/e/${id}/categorias`} />
       <main className="wrap">
         <div className="subtabs" ref={strip}>{tabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
         {tab === 'sorteo' && <Draw v={v} c={c} isDir={isDir} />}
@@ -51,6 +51,7 @@ function CategoryPage() {
 
 function Draw({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean }) {
   const [ask, setAsk] = useState(false);
+  const [chosen, setChosen] = useState<string[]>([]);
   const hs = v.heats(c.id), rounds = v.rounds(c.id), aths = v.athletes(c.id);
   const id = v.b.event.id;
   if (!hs.length) return (
@@ -66,12 +67,30 @@ function Draw({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean })
   const roundDone = hs.filter(h => v.roundIdx(h) === maxR).every(h => h.status === 'done');
   const next = rounds[maxR + 1];
   const heatIds = new Set(hs.map(h => h.id));
+  const cut = isDir && next && roundDone ? v.cutLine(c.id, maxR, rounds[maxR].advance || 1) : null;
+  const picked = chosen.filter(a => cut?.tied.includes(a));
+  const tieOpen = !!cut && !tieSolved(cut, picked);
+  const tiedTotal = cut?.tied.length ? v.roundRanking(c.id, maxR).find(r => r.athleteId === cut.tied[0])?.total : null;
+  // Tocar a un rider lo elige; si ya no quedan plazas, sustituye al primero elegido. Con todos clasificados, empieza de nuevo.
+  const pick = (a: string) => {
+    if (!cut) return;
+    if (picked.length === cut.tied.length) setChosen([a]);
+    else setChosen(picked.includes(a) ? picked.filter(x => x !== a) : [...picked, a].slice(-cut.places));
+  };
   const untouched = hs.every(h => h.status === 'scheduled') && !v.b.scores.some(s => heatIds.has(s.heat_id));
   return (
     <>
       {isDir && (next || untouched) && <div className="bar">
-        {next && <button className="btn y" disabled={!roundDone} onClick={() => run(() => drawNextRound(v, c), `${next.name} generada`)}>Generar {next.name} (pasan {rounds[maxR].advance})</button>}
+        {next && <button className="btn y" disabled={!roundDone || tieOpen} onClick={() => run(() => drawNextRound(v, c, picked), `${next.name} generada`)}>Generar {next.name} (pasan {cut?.tied.length && !tieOpen ? cut.sure.length + picked.length : rounds[maxR].advance})</button>}
         {untouched && <button className="btn ghost" onClick={() => setAsk(true)}>Rehacer sorteo</button>}
+      </div>}
+      {cut && cut.tied.length > 0 && <div className="card" style={{ marginBottom: 12 }}>
+        <h3>Empate en el corte</h3>
+        <p className="sub" style={{ marginTop: 6 }}>{cut.tied.length} riders empatan y {cut.places === 1 ? 'queda 1 plaza. Elige a uno' : `quedan ${cut.places} plazas. Elige a ${cut.places}`} o clasifica a todos los empatados.</p>
+        <div className="chips">
+          {cut.tied.map(a => <button key={a} className={`chip${picked.includes(a) ? ' on' : ''}`} aria-pressed={picked.includes(a)} onClick={() => pick(a)}>{v.athleteName(a)}<mark className="tv">{fmt2(tiedTotal)}</mark></button>)}
+          <button className="btn ghost full" aria-pressed={picked.length === cut.tied.length} onClick={() => setChosen(cut.tied)}>{cut.tied.length === 2 ? 'Clasificar a ambos' : `Clasificar a los ${cut.tied.length}`}</button>
+        </div>
       </div>}
       {next && !roundDone && <p className="sub">Cuando terminen todas las series de {rounds[maxR].name} se podrá generar la {next.name} con los clasificados.</p>}
       <div className="rounds">{rounds.map(r => {
@@ -141,13 +160,16 @@ function RoundTable({ v, c }: { v: EventView; c: CategoryRow }) {
     const rows = v.roundRanking(c.id, r.idx);
     if (!rows.length) return null;
     const adv = r.idx < rounds.length - 1 ? r.advance : 0;
+    // Con la ronda siguiente ya generada, clasifican los que están en ella; si no, los que marca el corte
+    const next = v.heats(c.id).filter(h => v.roundIdx(h) === r.idx + 1).flatMap(h => v.heatAthletes(h.id));
+    const cut: { sure: string[]; tied: string[] } = next.length ? { sure: next, tied: [] } : adv > 0 ? v.cutLine(c.id, r.idx, adv) : { sure: [], tied: [] };
     return (
       <div key={r.id}>
         <div className="sec"><h3>{r.name}</h3>{adv > 0 && <span className="sub">Pasan los {adv} primeros de la ronda</span>}</div>
         <div className="group">{rows.map(x => (
-          <div key={x.athleteId} className={`rk${adv === 0 && x.hasScores ? ` p${x.roundPosition}` : ''}`}><div className="pos">{x.hasScores ? x.roundPosition : '–'}</div>
-            <div><b>{v.athleteName(x.athleteId)}</b><div className="sub">{v.heatName(v.b.heats.find(h => h.id === x.heatId)!)}{adv > 0 && x.hasScores && x.roundPosition <= adv && <> · <b className="ok">Clasifica</b></>}</div></div>
-            <div className="tot">{x.hasScores ? fmt2(x.total) : '–'}</div></div>
+          <div key={x.athleteId} className={`rk${adv === 0 && x.hasScores ? ` p${x.roundPosition}` : ''}`}><div className="pos">{x.hasScores && !x.out ? x.roundPosition : '–'}</div>
+            <div><b>{v.athleteName(x.athleteId)}</b>{x.tied && <Tie />}<div className="sub">{v.heatName(v.b.heats.find(h => h.id === x.heatId)!)}{cut.sure.includes(x.athleteId) && <> · <b className="ok">Clasifica</b></>}{cut.tied.includes(x.athleteId) && <> · <b>Empate en el corte</b></>}</div></div>
+            <div className="tot"><Total r={x} /></div></div>
         ))}</div>
       </div>
     );
@@ -165,9 +187,9 @@ function Result({ v, c }: { v: EventView; c: CategoryRow }) {
       <div className="group">{res.map(r => {
         const a = v.athlete(r.athleteId);
         return (
-          <div key={r.athleteId} className={`rk${r.hasScores ? ` p${r.finalPosition}` : ''}`}><div className="pos">{r.finalPosition}</div>
-            <div><b>{a?.name}</b><div className="sub">{[a?.club, rounds[r.roundIdx]?.name].filter(Boolean).join(' · ')}</div></div>
-            <div className="tot">{r.hasScores ? fmt2(r.total) : '–'}</div></div>
+          <div key={r.athleteId} className={`rk${r.hasScores ? ` p${r.finalPosition}` : ''}`}><div className="pos">{(r.hasScores && r.finalPosition) || '–'}</div>
+            <div><b>{a?.name}</b>{r.tied && <Tie />}<div className="sub">{[a?.club, rounds[r.roundIdx]?.name].filter(Boolean).join(' · ')}</div></div>
+            <div className="tot"><Total r={r} /></div></div>
         );
       })}</div>
     </>
@@ -178,7 +200,11 @@ function FormatForm({ v, c }: { v: EventView; c: CategoryRow }) {
   const router = useRouter();
   const init = (): CategoryDraft => ({
     name: c.name, preset: c.preset, runs: c.runs, tricks: c.tricks, count_runs: c.count_runs, count_tricks: c.count_tricks, heat_minutes: c.heat_minutes,
-    rounds: v.rounds(c.id).map(r => ({ id: r.id, name: r.name, heat_size: r.heat_size, advance: r.advance })),
+    max_run: c.max_run == null ? null : Number(c.max_run), max_trick: c.max_trick == null ? null : Number(c.max_trick),
+    rounds: v.rounds(c.id).map(r => ({
+      id: r.id, name: r.name, heat_size: r.heat_size, advance: r.advance,
+      format: r.runs == null ? null : { runs: r.runs, tricks: r.tricks!, count_runs: r.count_runs!, count_tricks: r.count_tricks! },
+    })),
   });
   const [d, setD] = useState<CategoryDraft>(init);
   const [ask, setAsk] = useState(false);
@@ -186,11 +212,17 @@ function FormatForm({ v, c }: { v: EventView; c: CategoryRow }) {
   const num = (k: keyof CategoryDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: Number(e.target.value) });
   const setRound = (i: number, k: 'name' | 'heat_size' | 'advance', val: string) =>
     setD({ ...d, rounds: d.rounds.map((r, j) => j === i ? { ...r, [k]: k === 'name' ? val : Number(val) } : r) });
+  const setFormat = (i: number, format: RoundFormat | null) => setD({ ...d, rounds: d.rounds.map((r, j) => j === i ? { ...r, format } : r) });
+  const evMax = Number(v.b.event.max_score);
+  const setMax = (k: 'max_run' | 'max_trick') => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value ? Number(e.target.value) : null });
   const locked = v.heats(c.id).length > 0;
   async function save() {
     if (!d.name.trim()) return run(async () => { throw new Error('Ponle nombre a la categoría.'); });
-    if (d.runs + d.tricks < 1 || d.count_runs + d.count_tricks < 1) return run(async () => { throw new Error('Revisa el formato: tiene que contar al menos una nota.'); });
-    await run(() => saveCategory(v, c, { ...d, name: d.name.trim(), count_runs: Math.min(d.count_runs, d.runs), count_tricks: Math.min(d.count_tricks, d.tricks) }), 'Categoría guardada');
+    const clamp = <T extends RoundFormat>(f: T): T => ({ ...f, count_runs: Math.min(f.count_runs, f.runs), count_tricks: Math.min(f.count_tricks, f.tricks) });
+    const cat = clamp(d), rounds = d.rounds.map(r => ({ ...r, format: r.format && clamp(r.format) }));
+    const bad = [cat, ...rounds.map(r => r.format)].some(f => f && f.count_runs + f.count_tricks < 1);
+    if (bad) return run(async () => { throw new Error('Revisa el formato: tiene que contar al menos una nota.'); });
+    await run(() => saveCategory(v, c, { ...cat, name: d.name.trim(), rounds }), 'Categoría guardada');
   }
   return (
     <>
@@ -209,6 +241,12 @@ function FormatForm({ v, c }: { v: EventView; c: CategoryRow }) {
         <div><label htmlFor="ct">Trucos que cuentan</label><input id="ct" type="number" min={0} max={10} value={d.count_tricks} onChange={num('count_tricks')} /></div>
         <div><label htmlFor="hm">Duración serie (min)</label><input id="hm" type="number" min={1} max={120} value={d.heat_minutes} onChange={num('heat_minutes')} /></div>
       </div>
+      <label className="f">Nota máxima</label>
+      <p className="hint">Vacío, la del evento ({evMax}). Úsalo si las runs y los trucos se puntúan sobre escalas distintas.</p>
+      <div className="cols">
+        <div><label htmlFor="mr">De una run</label><input id="mr" type="number" min={1} value={d.max_run ?? ''} placeholder={String(evMax)} onChange={setMax('max_run')} /></div>
+        <div><label htmlFor="mt">De un truco</label><input id="mt" type="number" min={1} value={d.max_trick ?? ''} placeholder={String(evMax)} onChange={setMax('max_trick')} /></div>
+      </div>
       </div>
       <div className="sec"><h2>Rondas</h2></div>
       <div className="card">
@@ -221,9 +259,13 @@ function FormatForm({ v, c }: { v: EventView; c: CategoryRow }) {
             <div><label>Riders por serie</label><input type="number" aria-label={`Riders por serie, ronda ${i + 1}`} min={1} max={60} value={r.heat_size} onChange={e => setRound(i, 'heat_size', e.target.value)} /></div>
             {i < d.rounds.length - 1 && <div><label>Pasan</label><input type="number" aria-label={`Pasan de la ronda ${i + 1}`} min={1} max={99} value={r.advance} onChange={e => setRound(i, 'advance', e.target.value)} /></div>}
           </div>
+          <label className="toggle">Formato distinto en esta ronda<input type="checkbox" checked={!!r.format} onChange={e => setFormat(i, e.target.checked ? { runs: d.runs, tricks: d.tricks, count_runs: d.count_runs, count_tricks: d.count_tricks } : null)} /></label>
+          {r.format && <div className="cols">{([['runs', 'Runs'], ['count_runs', 'Runs que cuentan'], ['tricks', 'Trucos'], ['count_tricks', 'Trucos que cuentan']] as const).map(([k, label]) => (
+            <div key={k}><label htmlFor={`${k}${i}`}>{label}</label><input id={`${k}${i}`} type="number" min={0} max={10} value={r.format![k]} onChange={e => setFormat(i, { ...r.format!, [k]: Number(e.target.value) })} /></div>
+          ))}</div>}
         </div>
       ))}
-      <button className="btn ghost full" onClick={() => setD({ ...d, rounds: [{ name: d.rounds.length === 1 ? 'Semifinal' : 'Clasificatoria', heat_size: 8, advance: 8 }, ...d.rounds] })}><Icon n="plus" />Añadir ronda previa</button>
+      <button className="btn ghost full" onClick={() => setD({ ...d, rounds: [{ name: d.rounds.length === 1 ? 'Semifinal' : 'Clasificatoria', heat_size: 8, advance: 8, format: null }, ...d.rounds] })}><Icon n="plus" />Añadir ronda previa</button>
       </div>
       <div style={{ marginTop: 20 }}><button className="btn y full" onClick={save}>Guardar categoría</button></div>
       <button className="btn danger full" style={{ marginTop: 10 }} onClick={() => setAsk(true)}>Eliminar categoría</button>

@@ -8,6 +8,8 @@ export interface Format {
   tricks: number;      // nº de trucos sueltos por rider y serie
   countRuns: number;   // cuántas runs suman al total (las mejores)
   countTricks: number; // cuántos trucos suman al total (los mejores)
+  maxRun?: number | null;   // nota máxima de una run; sin valor, la del evento
+  maxTrick?: number | null; // nota máxima de un truco; sin valor, la del evento
 }
 
 export interface Rules {
@@ -15,10 +17,18 @@ export interface Rules {
   dropHighLow: boolean;      // excluir la más alta y la más baja (con 4+ jueces)
   requireApproval: boolean;  // el juez principal aprueba cada ride
   maxScore: number;          // 10 o 100 normalmente
+  panelSize?: number | null; // jueces necesarios para que una nota cuente; sin valor, todo el panel
 }
 
 export interface ScoreRow { heat_id: string; athlete_id: string; ride: number; judge_id: string; value: number }
 export interface RideStatusRow { heat_id: string; athlete_id: string; ride: number; approved: boolean; dns: boolean }
+
+/** Rider fuera del resultado: no salió, no terminó o descalificado. */
+export type OutStatus = 'dns' | 'dnf' | 'dsq';
+export type Outs = Record<string, OutStatus | null | undefined>;
+export const OUT_LABEL: Record<OutStatus, string> = { dns: 'DNS', dnf: 'DNF', dsq: 'DSQ' };
+
+export const maxFor = (rules: Rules, f: Format, t: RideType) => (t === 'R' ? f.maxRun : f.maxTrick) ?? rules.maxScore;
 
 export interface RideLabel { i: number; t: RideType; label: string; short: string }
 
@@ -65,7 +75,7 @@ export interface RideValue {
   dns: boolean;
   value: number;               // media del panel (0 si DNS)
   judgeScores: (number | null)[];
-  complete: boolean;           // todos los jueces han puntuado
+  complete: boolean;           // han puntuado los jueces necesarios
   final: boolean;              // cuenta para el total
 }
 
@@ -78,7 +88,7 @@ export function rideValue(rules: Rules, idx: ScoreIndex, heat: string, ath: stri
   const judgeScores = rules.judgeIds.map(j => idx.score(heat, ath, ride, j));
   const got = judgeScores.filter((v): v is number => v !== null);
   if (!got.length) return null;
-  const complete = got.length === rules.judgeIds.length;
+  const complete = got.length >= (rules.panelSize || rules.judgeIds.length);
   let used = [...got].sort((a, b) => a - b);
   if (rules.dropHighLow && complete && used.length >= 4) used = used.slice(1, -1);
   const final = rules.requireApproval ? !!st?.approved : complete;
@@ -93,9 +103,10 @@ export interface AthleteTotal {
   countedRuns: number[];   // valores, de mayor a menor
   countedTricks: number[];
   hasScores: boolean;
+  out: OutStatus | null;   // con valor, no tiene puesto
 }
 
-export function athleteTotal(rules: Rules, f: Format, idx: ScoreIndex, heat: string, ath: string): AthleteTotal {
+export function athleteTotal(rules: Rules, f: Format, idx: ScoreIndex, heat: string, ath: string, out?: OutStatus | null): AthleteTotal {
   const rides = rideLabels(f).map(l => ({ ...l, v: rideValue(rules, idx, heat, ath, l.i) }));
   const best = (t: RideType, n: number) => rides
     .filter(x => x.t === t && x.v && x.v.final && !x.v.dns)
@@ -111,60 +122,84 @@ export function athleteTotal(rules: Rules, f: Format, idx: ScoreIndex, heat: str
     countedRuns: r.map(x => x.v!.value),
     countedTricks: t.map(x => x.v!.value),
     hasScores: rides.some(x => x.v),
+    // Si no salió en ningún ride, es un DNS aunque nadie lo haya marcado
+    out: out ?? (rides.length > 0 && rides.every(x => x.v?.dns) ? 'dns' : null),
   };
 }
 
-export type Need = { kind: 'win'; by: number } | { kind: 'need'; value: number } | { kind: 'comb'; target: number } | null;
+export type Need = { kind: 'win'; by: number } | { kind: 'need'; value: number; ride: RideType } | { kind: 'comb'; target: number } | null;
 
-export interface RankedRow extends AthleteTotal { position: number; need: Need }
+/** position 0 = fuera del resultado; tied = comparte puesto con otro rider con nota. */
+export interface RankedRow extends AthleteTotal { position: number; tied: boolean; need: Need }
+
+/** Numera filas ya ordenadas (los riders fuera del resultado, al final) y marca los empates. */
+function place<T extends AthleteTotal>(rows: T[], group: (r: T) => string = () => ''): { pos: number; tied: boolean }[] {
+  const key = (r: T) => `${group(r)}|${r.total}`;
+  const count = new Map<string, number>();
+  for (const r of rows) if (!r.out && r.hasScores) count.set(key(r), (count.get(key(r)) ?? 0) + 1);
+  let n = 0, pos = 0, prev: string | null = null;
+  return rows.map(r => {
+    if (r.out) return { pos: 0, tied: false };
+    n++;
+    if (key(r) !== prev) { pos = n; prev = key(r); }
+    return { pos, tied: r.hasScores && count.get(key(r))! > 1 };
+  });
+}
+
+const byTotal = (x: AthleteTotal, y: AthleteTotal) =>
+  Number(!!x.out) - Number(!!y.out) || y.total - x.total || Number(y.hasScores) - Number(x.hasScores);
 
 /**
  * Clasificación de una serie. Para cada rider por detrás del líder calcula la nota
  * que necesitaría en UN ride más para superarle (sustituyendo su peor nota que cuenta
- * del tipo correspondiente). Si supera la nota máxima, necesita combinación.
+ * del tipo correspondiente). Solo valen las opciones que caben en la nota máxima de
+ * su tipo; si no cabe ninguna, necesita combinación.
  */
-export function heatRanking(rules: Rules, f: Format, idx: ScoreIndex, heat: string, athleteIds: string[]): RankedRow[] {
-  const rows = athleteIds.map(a => athleteTotal(rules, f, idx, heat, a));
-  rows.sort((x, y) => y.total - x.total || Number(y.hasScores) - Number(x.hasScores));
+export function heatRanking(rules: Rules, f: Format, idx: ScoreIndex, heat: string, athleteIds: string[], outs: Outs = {}): RankedRow[] {
+  const rows = athleteIds.map(a => athleteTotal(rules, f, idx, heat, a, outs[a])).sort(byTotal);
+  const places = place(rows);
   const leader = rows[0]?.total ?? 0;
-  let pos = 0, prev: number | null = null;
   return rows.map((r, i) => {
-    if (r.total !== prev) { pos = i + 1; prev = r.total; }
     let need: Need = null;
-    if (i === 0) need = rows[1] ? { kind: 'win', by: round2(leader - rows[1].total) } : null;
+    // Con empate en cabeza no gana nadie todavía: basta con la marca de empate
+    if (r.out || (places[i].tied && places[i].pos === 1)) need = null;
+    else if (i === 0) need = rows[1] && !rows[1].out ? { kind: 'win', by: round2(leader - rows[1].total) } : null;
     else {
-      const opts: number[] = [];
-      for (const [cnt, cs] of [[f.countRuns, r.countedRuns], [f.countTricks, r.countedTricks]] as const) {
+      const opts: { value: number; ride: RideType; fits: boolean }[] = [];
+      for (const [cnt, cs, ride] of [[f.countRuns, r.countedRuns, 'R'], [f.countTricks, r.countedTricks, 'T']] as const) {
         if (!cnt) continue;
         const base = cs.length < cnt ? r.total : r.total - cs[cs.length - 1];
-        opts.push(leader - base + 0.01);
+        const value = Math.max(0, round2(leader - base + 0.01));
+        opts.push({ value, ride, fits: value <= maxFor(rules, f, ride) });
       }
-      if (opts.length) {
-        const n = round2(Math.min(...opts));
-        need = n > rules.maxScore ? { kind: 'comb', target: round2(leader + 0.01) } : { kind: 'need', value: Math.max(0, n) };
-      }
+      const best = opts.filter(o => o.fits).sort((x, y) => x.value - y.value)[0];
+      if (best) need = { kind: 'need', value: best.value, ride: best.ride };
+      else if (opts.length) need = { kind: 'comb', target: round2(leader + 0.01) };
     }
-    return { ...r, position: pos, need };
+    return { ...r, position: places[i].pos, tied: places[i].tied, need };
   });
 }
 
-export interface HeatRef { id: string; roundIdx: number; number: number; athleteIds: string[] }
+/** format: el de la ronda si es distinto al de la categoría. outs: riders fuera del resultado en esa serie. */
+export interface HeatRef { id: string; roundIdx: number; number: number; athleteIds: string[]; format?: Format; outs?: Outs }
 
 export interface RoundRow extends RankedRow { heatId: string; roundPosition: number }
 
 /** Tabla de la ronda: todas sus series juntas, ordenadas por total. */
 export function roundRanking(rules: Rules, f: Format, idx: ScoreIndex, heats: HeatRef[], roundIdx: number): RoundRow[] {
   const rows = heats.filter(h => h.roundIdx === roundIdx)
-    .flatMap(h => heatRanking(rules, f, idx, h.id, h.athleteIds).map(r => ({ ...r, heatId: h.id, roundPosition: 0 })));
-  rows.sort((x, y) => y.total - x.total);
-  let pos = 0, prev: number | null = null;
-  rows.forEach((r, i) => { if (r.total !== prev) { pos = i + 1; prev = r.total; } r.roundPosition = pos; });
-  return rows;
+    .flatMap(h => heatRanking(rules, h.format ?? f, idx, h.id, h.athleteIds, h.outs).map(r => ({ ...r, heatId: h.id, roundPosition: 0 })))
+    .sort(byTotal);
+  const places = place(rows);
+  return rows.map((r, i) => ({ ...r, roundPosition: places[i].pos, tied: places[i].tied }));
 }
 
 export interface ResultRow extends RoundRow { roundIdx: number; finalPosition: number }
 
-/** Resultado de la categoría: primero la ronda más avanzada alcanzada, luego la nota. */
+/**
+ * Resultado de la categoría: primero la ronda más avanzada alcanzada, luego la nota.
+ * Los riders fuera del resultado van al final de su ronda, sin puesto y sin ocupar uno.
+ */
 export function categoryResult(rules: Rules, f: Format, idx: ScoreIndex, heats: HeatRef[]): ResultRow[] {
   if (!heats.length) return [];
   const maxR = Math.max(...heats.map(h => h.roundIdx));
@@ -177,9 +212,8 @@ export function categoryResult(rules: Rules, f: Format, idx: ScoreIndex, heats: 
       out.push({ ...row, roundIdx: r, finalPosition: 0 });
     }
   }
-  let pos = 0, prev = '';
-  out.forEach((r, i) => { const k = `${r.roundIdx}|${r.total}`; if (k !== prev) { pos = i + 1; prev = k; } r.finalPosition = pos; });
-  return out;
+  const places = place(out, r => String(r.roundIdx));
+  return out.map((r, i) => ({ ...r, finalPosition: places[i].pos, tied: places[i].tied }));
 }
 
 /**
@@ -197,9 +231,42 @@ export function snakeSeed<T>(ordered: T[], heatSize: number): T[][] {
   return groups.map(g => g.reverse());
 }
 
-/** Riders que pasan a la siguiente ronda según la tabla de la ronda. */
-export function qualifiers(rules: Rules, f: Format, idx: ScoreIndex, heats: HeatRef[], roundIdx: number, advance: number): string[] {
-  return roundRanking(rules, f, idx, heats, roundIdx).filter(r => r.hasScores).slice(0, advance).map(r => r.athleteId);
+/**
+ * Riders que pasan a la siguiente ronda según la tabla de la ronda.
+ * Si hay un empate justo en el corte, sure son los que pasan seguro y tied los empatados
+ * que se disputan las places plazas que quedan: lo decide el director, nunca el orden de la lista.
+ */
+export function cutLine(rules: Rules, f: Format, idx: ScoreIndex, heats: HeatRef[], roundIdx: number, advance: number): { sure: string[]; tied: string[]; places: number } {
+  const rows = roundRanking(rules, f, idx, heats, roundIdx).filter(r => r.hasScores && !r.out);
+  const last = rows[advance - 1], first = rows[advance];
+  if (!last || !first || last.total !== first.total) return { sure: rows.slice(0, advance).map(r => r.athleteId), tied: [], places: 0 };
+  const sure = rows.filter(r => r.total > last.total).map(r => r.athleteId);
+  return { sure, tied: rows.filter(r => r.total === last.total).map(r => r.athleteId), places: advance - sure.length };
+}
+
+/** Elegidos válidos para deshacer un empate en el corte: tantos como plazas quedan o todos los empatados. */
+export const tieSolved = (cut: { tied: string[]; places: number }, picked: string[]) =>
+  !cut.tied.length || picked.length === cut.places || picked.length === cut.tied.length;
+
+/**
+ * Tamaño de serie para la ronda siguiente. Si pasan más riders de los previstos porque se clasifica
+ * a todos los empatados, las series crecen: una final no se parte en dos por un empate.
+ */
+export function heatSizeFor(size: number, planned: number, riders: number): number {
+  if (riders <= planned) return size;
+  return Math.max(size, Math.ceil(riders / Math.max(1, Math.ceil(planned / size))));
+}
+
+export interface RideWarning { missing: string[]; spread: number | null }
+
+/** Avisos para el juez principal: jueces que faltan por puntuar y diferencias de más del 15 % de la escala. */
+export function rideWarning(rules: Rules, f: Format, t: RideType, v: RideValue | null): RideWarning | null {
+  if (!v || v.dns) return null;
+  const got = v.judgeScores.filter((x): x is number => x !== null);
+  const missing = v.complete ? [] : rules.judgeIds.filter((_, i) => v.judgeScores[i] === null);
+  const diff = round2(Math.max(...got) - Math.min(...got));
+  const spread = diff > maxFor(rules, f, t) * 0.15 ? diff : null;
+  return missing.length || spread !== null ? { missing, spread } : null;
 }
 
 /** Valida una nota introducida por un juez (admite coma decimal, 1 decimal). */

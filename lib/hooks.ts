@@ -29,6 +29,11 @@ const TABLES = {
   heatAthletes: 'heat_athletes', scores: 'scores', rideStatus: 'ride_status',
 } as const;
 type Key = keyof typeof TABLES;
+// Orden estable para leer por páginas (clave primaria de cada tabla)
+const ORDER: Record<Key, string[]> = {
+  members: ['user_id'], categories: ['id'], rounds: ['id'], athletes: ['id'], heats: ['id'],
+  heatAthletes: ['heat_id', 'athlete_id'], scores: ['heat_id', 'athlete_id', 'ride', 'judge_id'], rideStatus: ['heat_id', 'athlete_id', 'ride'],
+};
 
 /**
  * Carga todo un evento y lo mantiene al día en tiempo real.
@@ -39,9 +44,16 @@ export function useEvent(eventId: string) {
   const [error, setError] = useState<string | null>(null);
 
   const loadTable = useCallback(async (k: Key) => {
-    const { data, error } = await supabase().from(TABLES[k]).select('*').eq('event_id', eventId);
-    if (error) throw error;
-    return data ?? [];
+    // Supabase limita las filas por petición (1000 por defecto): se piden páginas hasta tenerlas todas
+    const all: unknown[] = [];
+    for (;;) {
+      let q = supabase().from(TABLES[k]).select('*', { count: 'exact' }).eq('event_id', eventId);
+      for (const col of ORDER[k]) q = q.order(col);
+      const { data, error, count } = await q.range(all.length, all.length + 999);
+      if (error) throw error;
+      all.push(...(data ?? []));
+      if (!data?.length || all.length >= (count ?? 0)) return all;
+    }
   }, [eventId]);
 
   const reload = useCallback(async () => {
@@ -63,7 +75,9 @@ export function useEvent(eventId: string) {
     const ch = sb.channel(`event-${eventId}`);
     (Object.keys(TABLES) as Key[]).forEach(k => {
       ch.on('postgres_changes', { event: '*', schema: 'public', table: TABLES[k], filter: `event_id=eq.${eventId}` }, async () => {
-        try { const rows = await loadTable(k); setBundle(b => (b ? { ...b, [k]: rows } : b)); } catch { /* reintenta en el próximo cambio */ }
+        // Al aprobar una nota, el público pasa a poder leerla: cambia ride_status y hay que releer también las notas
+        const keys: Key[] = k === 'rideStatus' ? ['scores', 'rideStatus'] : [k];
+        try { const vals = await Promise.all(keys.map(loadTable)); setBundle(b => (b ? { ...b, ...Object.fromEntries(keys.map((x, i) => [x, vals[i]])) } : b)); } catch { /* reintenta en el próximo cambio */ }
       });
     });
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'events', filter: `id=eq.${eventId}` }, () => reload());

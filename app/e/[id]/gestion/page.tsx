@@ -3,8 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
-import { DISCIPLINES, fmtOf, type EventView } from '@/lib/derive';
-import { formatCode } from '@/lib/scoring';
+import { DISCIPLINES, type EventView } from '@/lib/derive';
 import { createCategory, deleteEvent, invite, moveCategories, removeMember, updateEvent } from '@/lib/actions';
 import { Confirm, EventHeader, EventTabs, Loading, initials, run } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -48,7 +47,7 @@ function Cats({ v }: { v: EventView }) {
     {!cats.length && <div className="empty card">Sin categorías.</div>}
     <div className="group">{cats.map((c, i) => (
       <div key={c.id} className="item">
-        <Link className="tx" href={`/e/${id}/c/${c.id}`} style={{ textDecoration: 'none' }}><b>{c.name}</b><span className="sub">{v.athletes(c.id).length} riders · {formatCode(fmtOf(c))}</span></Link>
+        <Link className="tx" href={`/e/${id}/c/${c.id}`} style={{ textDecoration: 'none' }}><b>{c.name}</b><span className="sub">{v.athletes(c.id).length} riders · {v.formatText(c.id)}</span></Link>
         <span className="row" style={{ gap: 0 }}><button className="x" aria-label={`Subir ${c.name}`} disabled={!i} onClick={() => move(i, -1)}><Icon n="up" /></button><button className="x" aria-label={`Bajar ${c.name}`} disabled={i === cats.length - 1} onClick={() => move(i, 1)}><Icon n="down" /></button></span>
       </div>
     ))}</div>
@@ -91,7 +90,7 @@ function Settings({ v }: { v: EventView }) {
   const ev = v.b.event;
   const init = () => ({
     name: ev.name, discipline: ev.discipline, starts_on: ev.starts_on ?? '', start_time: (ev.start_time ?? '10:00').slice(0, 5), place: ev.place ?? '',
-    max_score: Number(ev.max_score), changeover_min: ev.changeover_min, drop_high_low: ev.drop_high_low, require_approval: ev.require_approval,
+    max_score: Number(ev.max_score), changeover_min: ev.changeover_min, panel_size: ev.panel_size, drop_high_low: ev.drop_high_low, require_approval: ev.require_approval,
     hide_names: ev.hide_names, published: ev.published,
   });
   const [f, setF] = useState(init);
@@ -118,8 +117,11 @@ function Settings({ v }: { v: EventView }) {
     <div className="card">
     <label className="f">Nota máxima por ride</label>
     <div className="chips">{[10, 100].map(s => <button key={s} className={`chip${f.max_score === s ? ' on' : ''}`} onClick={() => setF({ ...f, max_score: s })}>0 a {s}</button>)}</div>
+    <label className="f" htmlFor="ps">Jueces necesarios para que una nota cuente</label>
+    <input id="ps" type="number" min={1} max={20} value={f.panel_size ?? ''} placeholder={`Todos los del panel (${v.panel.length})`} onChange={e => setF({ ...f, panel_size: e.target.value ? Number(e.target.value) : null })} />
+    <p className="hint" style={{ marginTop: 6 }}>Déjalo vacío para esperar a todos. Si pones 3 y el panel es de 4, la nota cuenta cuando han puntuado 3.</p>
     <label className="toggle" style={{ marginTop: 14 }}>Excluir la nota más alta y la más baja (con 4 jueces o más)<input type="checkbox" checked={f.drop_high_low} onChange={chk('drop_high_low')} /></label>
-    <label className="toggle">El juez principal debe aprobar cada nota antes de que cuente<input type="checkbox" checked={f.require_approval} onChange={chk('require_approval')} /></label>
+    <label className="toggle">El juez principal debe aprobar cada nota. Hasta entonces no cuenta ni la ve el público, y después el juez ya no puede cambiarla<input type="checkbox" checked={f.require_approval} onChange={chk('require_approval')} /></label>
     <label className="toggle">Ocultar los nombres de los riders a los jueces<input type="checkbox" checked={f.hide_names} onChange={chk('hide_names')} /></label>
     <label className="toggle">Evento público (cualquiera con el enlace ve resultados)<input type="checkbox" checked={f.published} onChange={chk('published')} /></label>
     </div>
