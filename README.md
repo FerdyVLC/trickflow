@@ -13,6 +13,7 @@ Stack: **Next.js 16 (App Router) + Supabase (Postgres, Auth, Realtime) + Vercel*
 | Lógica de puntuación (formato por ronda, escalas de run y truco, media y tamaño del panel, excluir alta/baja, aprobación, DNS/DNF/DSQ, "Gana por / Necesita", tabla de ronda, empates (elegir o clasificar a todos en el corte, puesto compartido en la final), resultado, avisos al juez principal, subcategorías, sorteo en serpiente) | `lib/scoring.ts` + tests en `tests/` |
 | Cronograma (días, pistas, pausas, horas fijas, retrasos) y exportación a CSV | `lib/schedule.ts`, `lib/export.ts` + tests en `tests/` |
 | Inscripción online (plazo, edades, plazas y lista de espera; los datos personales solo los lee el director) | `lib/registration.ts`, `supabase/migrations/0006_inscripciones.sql` |
+| Directo para el público: enlace y código QR, sin cuenta y solo para mirar. El público no abre conexiones de tiempo real (son limitadas y las usan los jueces): pide cada 5 segundos una copia que la CDN comparte entre todos | `app/directo/`, `app/api/directo/`, `lib/live.tsx`, `lib/snapshot.ts` |
 | Ligas: competiciones y patinadores asociados, ranking general oficial o provisional, clubes, ficha única de cada rider y resultados oficiales | `lib/season.ts`, `supabase/migrations/0007_temporada.sql`, `0008_ligas.sql` |
 | Esquema de base de datos, permisos por rol (RLS), validación de notas, invitaciones, tiempo real | `supabase/migrations/` |
 | Pruebas de permisos contra Postgres | `supabase/tests/` |

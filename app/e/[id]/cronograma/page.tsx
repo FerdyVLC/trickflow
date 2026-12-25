@@ -5,7 +5,7 @@ import { useEvent, useSession } from '@/lib/hooks';
 import { hm, type EventView } from '@/lib/derive';
 import { MAX_DAYS, type Block, type PlanItem } from '@/lib/schedule';
 import { saveSchedule } from '@/lib/actions';
-import { CronoBlock } from '@/components/crono';
+import { CronoBlock, Days } from '@/components/crono';
 import { EventHeader, EventTabs, Loading, run } from '@/components/ui';
 import { Icon } from '@/components/icons';
 
@@ -31,23 +31,6 @@ export default function Crono() {
       <EventTabs id={id} active="" />
     </>
   );
-}
-
-/** Bloques separados por día y, si hay varias, por pista. */
-function Days({ v, blocks, render }: { v: EventView; blocks: Block[]; render: (b: Block, i: number) => React.ReactNode }) {
-  const days = [...new Set(blocks.map(b => b.day))].sort((a, b) => a - b);
-  const many = new Set(blocks.map(b => b.track)).size > 1;
-  return <>{days.map(d => (
-    <section key={d}>
-      {(days.length > 1 || d > 0) && <div className="sec"><h2 className="cap">{v.dayLabel(d)}</h2></div>}
-      <div className={many ? 'grid2' : ''}>{[...new Set(blocks.filter(b => b.day === d).map(b => b.track))].sort((a, b) => a - b).map(t => (
-        <div key={t}>
-          {many && <div className="sec" style={{ marginTop: 6 }}><h3>{v.trackName(t)}</h3></div>}
-          <div className="group">{blocks.map((b, i) => (b.day === d && b.track === t ? render(b, i) : null))}</div>
-        </div>
-      ))}</div>
-    </section>
-  ))}</>;
 }
 
 function Editor({ v, onClose }: { v: EventView; onClose: () => void }) {

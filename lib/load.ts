@@ -1,4 +1,3 @@
-// Lectura completa de un evento, en el navegador o en el servidor.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EventBundle } from './types';
 
@@ -13,8 +12,8 @@ const ORDER: Record<Key, string[]> = {
   heatAthletes: ['heat_id', 'athlete_id'], scores: ['heat_id', 'athlete_id', 'ride', 'judge_id'], rideStatus: ['heat_id', 'athlete_id', 'ride'],
 };
 
-export async function loadRows(sb: SupabaseClient, k: Key, eventId: string, columns = '*') {
-  // Supabase limita las filas por petición (1000 por defecto): se piden páginas hasta tenerlas todas
+/** Lee una tabla entera de un evento. Supabase limita las filas por petición (1000 por defecto): se piden páginas hasta tenerlas todas. */
+export async function loadRows(sb: SupabaseClient, k: Key, eventId: string, columns = '*'): Promise<unknown[]> {
   const all: unknown[] = [];
   for (;;) {
     let q = sb.from(TABLES[k]).select(columns, { count: 'exact' }).eq('event_id', eventId);
