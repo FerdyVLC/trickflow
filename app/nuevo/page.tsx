@@ -23,7 +23,7 @@ export default function NewEvent() {
 
   return (
     <>
-      <Header title="Nuevo evento" sub="Después invitarás a los jueces y crearás las categorías." />
+      <Header back="/eventos" title="Nuevo evento" sub="Después invitarás a los jueces y crearás las categorías." />
       <main className="wrap">
         <div className="card">
         <label className="f" htmlFor="n">Nombre del evento</label>
@@ -41,7 +41,7 @@ export default function NewEvent() {
         <div style={{ marginTop: 22 }}><button className="btn y full" onClick={save}>Crear evento</button></div>
         </div>
       </main>
-      <MainTabs active="nuevo" />
+      <MainTabs active="eventos" />
     </>
   );
 }

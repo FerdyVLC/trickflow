@@ -27,7 +27,7 @@ export default function Registrations() {
           {tab === 'lista' ? <List v={v} onChange={reload} goSettings={() => setTab('ajustes')} /> : <Rules v={v} />}
         </>}
       </main>
-      <EventTabs id={id} active="gestion" />
+      <EventTabs v={v} active="gestion" />
     </>
   );
 }

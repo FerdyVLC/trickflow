@@ -23,7 +23,7 @@ function Live({ id }: { id: string }) {
     <>
       <EventHeader v={v} />
       <main className="wrap"><Now v={v} /></main>
-      <EventTabs id={id} active="" />
+      <EventTabs v={v} active="" />
     </>
   );
 }

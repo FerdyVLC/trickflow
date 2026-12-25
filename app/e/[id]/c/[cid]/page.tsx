@@ -46,7 +46,7 @@ function CategoryPage() {
         {tab === 'resultado' && <Result v={v} c={c} />}
         {tab === 'formato' && isDir && <FormatForm v={v} c={c} />}
       </main>
-      <EventTabs id={id} active="categorias" />
+      <EventTabs v={v} active="categorias" />
     </>
   );
 }

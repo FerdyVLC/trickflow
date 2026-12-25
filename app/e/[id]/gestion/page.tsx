@@ -41,7 +41,7 @@ export default function Admin() {
         </>}
       </main>
       {share && <ShareSheet v={v} onClose={() => setShare(false)} />}
-      <EventTabs id={id} active="gestion" />
+      <EventTabs v={v} active="gestion" />
     </>
   );
 }

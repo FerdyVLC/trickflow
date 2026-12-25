@@ -5,6 +5,7 @@ import { PRESETS, heatSizeFor, snakeSeed, tieSolved, type OutStatus, type Preset
 import { loadBundle } from './load';
 import { EventView, type OfficialRow } from './derive';
 import { DEFAULT_POINTS } from './season';
+import type { PanelEvent, PanelHeat } from './panel';
 import type { PlanItem } from './schedule';
 import type { CategoryRow, CircuitEventRow, CircuitRiderRow, CircuitRow, EntryStatus, EventRow, HeatRow, RegistrationRow, RegistrationStatus, ResultDbRow, RiderPrivate, RiderRow, Role } from './types';
 
@@ -249,6 +250,39 @@ export async function loadMyEvents(userId: string) {
 }
 
 export const loadMyRiders = (userId: string) => pages<RiderRow>((a, b) => supabase().from('riders').select('id,owner_id,name,club', { count: 'exact' }).eq('owner_id', userId).order('name').order('id').range(a, b));
+export interface RiderStats extends RiderRow { events: number; podiums: number }
+/** Tus fichas con lo que ha hecho cada una. */
+export async function loadRiderStats(userId: string): Promise<RiderStats[]> {
+  const rows = await pages<RiderRow & { athletes: { event_id: string; results: { position: number | null }[] }[] }>((a, b) => supabase().from('riders')
+    .select('id,owner_id,name,club,athletes(event_id,results(position))', { count: 'exact' }).eq('owner_id', userId).order('name').order('id').range(a, b));
+  return rows.map(({ athletes, ...r }) => ({ ...r, events: new Set(athletes.map(a => a.event_id)).size, podiums: athletes.flatMap(a => a.results).filter(x => x.position != null && x.position <= 3).length }));
+}
+
+// ===== Panel =====
+/** Eventos en los que esta persona es director o juez. Los públicos de otras organizaciones no entran. */
+export async function loadTeamEvents(userId: string): Promise<PanelEvent[]> {
+  const roles = new Map((await ok(supabase().from('event_members').select('event_id,role').eq('user_id', userId)) as { event_id: string; role: Role }[]).map(m => [m.event_id, m.role]));
+  const count = (l: { count: number }[]) => l[0]?.count ?? 0;
+  type Raw = EventRow & { categories: { count: number }[]; athletes: { count: number }[]; event_members: { role: Role }[] };
+  const rows = await pages<Raw>((a, b) => {
+    const q = supabase().from('events').select('*,categories(count),athletes(count),event_members(role)', { count: 'exact' });
+    return (roles.size ? q.or(`owner_id.eq.${userId},id.in.(${[...roles.keys()].join(',')})`) : q.eq('owner_id', userId)).order('starts_on', { ascending: false }).order('id').range(a, b);
+  });
+  // Las series y las inscripciones solo hacen falta en lo que aún no está cerrado
+  const open = rows.filter(e => !e.results_at && !e.imported).map(e => e.id);
+  const [heats, pending] = open.length ? await Promise.all([
+    pages<PanelHeat>((a, b) => supabase().from('heats').select('event_id,status,number,category:categories!heats_category_id_fkey(name),round:rounds!heats_round_id_fkey(name)', { count: 'exact' }).in('event_id', open).order('number').order('id').range(a, b)),
+    pages<{ event_id: string }>((a, b) => supabase().from('registration_entries').select('event_id', { count: 'exact' }).in('event_id', open).eq('status', 'pending').order('n').range(a, b)),
+  ]) : [[], []];
+  return rows.map(({ categories, athletes, event_members, ...e }) => ({
+    ...e, role: e.owner_id === userId ? 'director' : roles.get(e.id)!, categories: count(categories), riders: count(athletes), judges: event_members.filter(m => m.role !== 'director').length,
+    heats: heats.filter(h => h.event_id === e.id), pending: pending.filter(p => p.event_id === e.id).length,
+  }));
+}
+export async function loadMyCircuits(userId: string) {
+  return ok(supabase().from('circuits').select('*').eq('owner_id', userId).order('created_at', { ascending: false })) as Promise<CircuitRow[]>;
+}
+
 export interface Participation { id: string; event_id: string; name: string; club: string | null; division: string | null; category: { name: string } | null; event: { id: string; name: string; starts_on: string | null; place: string | null } | null; results: Pick<ResultDbRow, 'label' | 'position' | 'total' | 'out' | 'tied'>[] }
 export async function loadRider(id: string) {
   const [rider, entries] = await Promise.all([

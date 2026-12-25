@@ -18,7 +18,8 @@ Stack: **Next.js 16 (App Router) + Supabase (Postgres, Auth, Realtime) + Vercel*
 | Esquema de base de datos, permisos por rol (RLS), validación de notas, invitaciones, tiempo real | `supabase/migrations/` |
 | Pruebas de permisos contra Postgres | `supabase/tests/` |
 | Pantallas: eventos, nuevo evento, en vivo, pizarra para proyectar, cronograma editable, inscripción pública y su gestión, ligas, ficha e historial de cada rider, imprimir y exportar, categorías (sorteo, riders, tabla de ronda, resultado, formato), hoja de serie, cambios de riders con el sorteo hecho, juez (teclado numérico), juez principal con cronómetro, gestión (equipo e invitaciones, ajustes), cuenta | `app/` |
-| Sistema visual (colores, navegación, tarjetas), iconos y app instalable en el móvil | `app/globals.css`, `components/icons.tsx`, `app/manifest.ts` |
+| Panel principal: evento destacado, resumen, tareas pendientes, líderes de la liga y buscador de riders, eventos y ligas de la cuenta | `components/panel.tsx`, `components/search.tsx`, `lib/panel.ts` |
+| Sistema visual (colores, logo, navegación, tarjetas), iconos y app instalable en el móvil | `app/globals.css`, `components/icons.tsx`, `app/manifest.ts` |
 
 Roles: **director** (dueño o invitado como director: configura todo), **juez principal** (inicia y cierra series, lleva el cronómetro, aprueba y corrige notas, DNS/DNF/DSQ), **juez** (solo puntúa, solo sus notas, solo en series en marcha y hasta que se aprueban). El público ve resultados si el evento es público; con aprobación obligatoria, solo las notas aprobadas.
 

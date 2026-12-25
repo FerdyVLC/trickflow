@@ -28,7 +28,7 @@ export default function Crono() {
             : <div className="empty card"><Icon n="clock" />Crea una categoría para ver el cronograma.</div>}
         </>}
       </main>
-      <EventTabs id={id} active="" />
+      <EventTabs v={v} active="" />
     </>
   );
 }
