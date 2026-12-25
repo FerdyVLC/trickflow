@@ -1,11 +1,10 @@
 import type { Metadata, Viewport } from 'next';
-import { Barlow, Barlow_Condensed } from 'next/font/google';
+import { Barlow } from 'next/font/google';
 import './globals.css';
 import { Toaster } from '@/components/ui';
 
 const body = Barlow({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-body', display: 'swap' });
-const head = Barlow_Condensed({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-head', display: 'swap' });
-const logo = Barlow_Condensed({ subsets: ['latin'], weight: '700', style: 'italic', variable: '--font-logo', display: 'swap' });
+const logo = Barlow({ subsets: ['latin'], weight: '700', style: 'italic', variable: '--font-logo', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'TrickFlow',
@@ -20,5 +19,5 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="es" className={`${body.variable} ${head.variable} ${logo.variable}`}><body>{children}<Toaster /></body></html>;
+  return <html lang="es" className={`${body.variable} ${logo.variable}`}><body>{children}<Toaster /></body></html>;
 }
