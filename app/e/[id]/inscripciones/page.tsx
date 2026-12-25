@@ -76,6 +76,7 @@ function List({ v, onChange, goSettings }: { v: EventView; onChange: () => void;
                 </span></div>); })}
               <dl><dt>Nacimiento</dt><dd>{new Date(`${r.birth}T12:00`).toLocaleDateString('es-ES')} ({ageOn(r.birth, refDate(ev))} años el día del evento)</dd>
                 {r.club && <><dt>Club</dt><dd>{r.club}</dd></>}
+                {r.spanish_id != null && <><dt>DNI español</dt><dd>{r.spanish_id ? 'Sí' : 'No'}</dd></>}
                 {r.guardian && <><dt>Tutor</dt><dd>{r.guardian}</dd></>}
                 <dt>Email</dt><dd><a href={`mailto:${r.email}`}>{r.email}</a></dd>
                 {r.phone && <><dt>Teléfono</dt><dd>{r.phone}</dd></>}
@@ -140,7 +141,7 @@ function Rules({ v }: { v: EventView }) {
       </div>
       <div className="sec"><h2>Preguntas propias</h2></div>
       <div className="card">
-        <p className="hint">Ya se piden nombre, fecha de nacimiento, club, email, teléfono y, si es menor, su tutor. Añade solo lo imprescindible y no pidas DNI ni datos bancarios.</p>
+        <p className="hint">Ya se piden nombre, fecha de nacimiento, club, email, teléfono y, si es menor, su tutor. Si es un campeonato oficial, también si tiene DNI español. Añade solo lo imprescindible y no pidas el número de DNI ni datos bancarios.</p>
         {f.reg_fields.map((x, i) => <div key={x.id} className="rnd">
           <div className="row"><input type="text" aria-label={`Pregunta ${i + 1}`} maxLength={120} placeholder="Ej. Número de licencia" value={x.label} onChange={e => setField(i, { label: e.target.value })} /><button className="x" aria-label={`Quitar pregunta ${i + 1}`} onClick={() => setF({ ...f, reg_fields: f.reg_fields.filter((_, j) => j !== i) })}><Icon n="close" /></button></div>
           <label className="toggle">Obligatoria<input type="checkbox" checked={x.required} onChange={e => setField(i, { required: e.target.checked })} /></label></div>)}

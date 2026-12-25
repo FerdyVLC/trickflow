@@ -42,9 +42,9 @@ export function ridersCsv(v: EventView): string {
 
 /** Inscripciones con datos personales: solo para el director. */
 export function registrationsCsv(v: EventView, regs: RegistrationRow[]): string {
-  const fields = v.b.event.reg_fields ?? [];
-  return toCsv([['Rider', 'Club', 'Fecha de nacimiento', 'Email', 'Teléfono', 'Madre, padre o tutor', 'Categoría', 'Estado', 'Pagado', ...fields.map(f => f.label), 'Fecha de inscripción'],
-    ...regs.flatMap(r => r.entries.map(x => [r.name, r.club, r.birth, r.email, r.phone, r.guardian, v.category(x.category_id)?.name, ENTRY_LABEL[x.status], r.paid ? 'Sí' : 'No',
+  const fields = v.b.event.reg_fields ?? [], dni = regs.some(r => r.spanish_id != null);
+  return toCsv([['Rider', 'Club', 'Fecha de nacimiento', 'Email', 'Teléfono', 'Madre, padre o tutor', 'Categoría', 'Estado', 'Pagado', ...(dni ? ['DNI español'] : []), ...fields.map(f => f.label), 'Fecha de inscripción'],
+    ...regs.flatMap(r => r.entries.map(x => [r.name, r.club, r.birth, r.email, r.phone, r.guardian, v.category(x.category_id)?.name, ENTRY_LABEL[x.status], r.paid ? 'Sí' : 'No', ...(dni ? [r.spanish_id == null ? null : r.spanish_id ? 'Sí' : 'No'] : []),
       ...fields.map(f => r.answers[f.id]), new Date(r.created_at).toLocaleString('es-ES')]))]);
 }
 

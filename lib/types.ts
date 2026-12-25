@@ -80,6 +80,8 @@ export type EntryStatus = 'pending' | 'confirmed' | 'waitlist' | 'cancelled';
 export interface RegistrationRow {
   id: string; event_id: string; name: string; club: string | null; birth: string; email: string; phone: string | null; guardian: string | null;
   answers: Record<string, string>; paid: boolean; created_at: string;
+  /** Lo que respondió sobre su DNI español; null = no se preguntó. */
+  spanish_id: boolean | null;
   entries: { category_id: string; status: EntryStatus; athlete_id: string | null; n: number }[];
 }
 /** Lo que ve quien tiene el enlace privado de su inscripción. */
