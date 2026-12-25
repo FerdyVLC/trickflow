@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { fmt2, hm, type EventView } from '@/lib/derive';
-import { OUT_LABEL, formatCode, maxFor, rankSubset, rideLabels, type ResultRow } from '@/lib/scoring';
+import { OUT_LABEL, formatCode, maxFor, rideLabels, type ResultRow } from '@/lib/scoring';
 import { download, fileName, resultsCsv, ridersCsv, scoresCsv } from '@/lib/export';
 import { EventHeader, EventTabs, Loading, toast } from '@/components/ui';
+import { when } from '@/lib/registration';
 import { Icon } from '@/components/icons';
 import type { CategoryRow } from '@/lib/types';
 
@@ -34,7 +35,7 @@ export default function Print() {
           <div className="bar"><button className="btn y" onClick={() => window.print()}>Imprimir o guardar en PDF</button></div>
           <div className="sec"><h2>Descargar para Excel</h2></div>
           <div className="group">
-            {([['Resultados', 'Puesto y total de cada rider', 'resultados', resultsCsv], ['Riders', 'Lista de inscritos por categoría', 'riders', ridersCsv],
+            {([['Resultados', 'Puesto y total de cada rider, también con la competición a medias', 'resultados', resultsCsv], ['Riders', 'Lista de inscritos por categoría', 'riders', ridersCsv],
               ...(staff ? [['Todas las notas', 'La nota de cada juez en cada ride', 'notas', scoresCsv]] : [])] as [string, string, string, (v: EventView) => string][]).map(([name, sub, file, make]) => (
               <button key={file} className="item" onClick={() => save(file, make(v))}><span className="av"><Icon n="download" /></span><span className="tx"><b>{name}</b><span className="sub">{sub}</span></span></button>
             ))}
@@ -46,7 +47,7 @@ export default function Print() {
           {doc === 'series' && cats.map(c => <section key={c.id} className="pg"><Head v={v} title={c.name} sub="Sorteo" /><Series v={v} c={c} /></section>)}
           {doc === 'hojas' && cats.flatMap(c => v.heats(c.id).map(h => <section key={h.id} className="pg"><Sheet v={v} c={c} hid={h.id} /></section>))}
           {doc === 'hojas' && !cats.some(c => v.heats(c.id).length) && <p>Genera antes el sorteo.</p>}
-          {doc === 'resultados' && cats.map(c => <section key={c.id} className="pg"><Head v={v} title={c.name} sub="Resultados" /><Results v={v} c={c} /></section>)}
+          {doc === 'resultados' && cats.map(c => <section key={c.id} className="pg"><Head v={v} title={c.name} sub={v.finished(c.id) ? 'Resultado final' : v.heats(c.id).length ? `Resultado provisional · ${when(new Date().toISOString())}` : 'Resultados'} /><Results v={v} c={c} /></section>)}
         </article>
       </main>
       <EventTabs id={id} active="gestion" />
@@ -95,12 +96,12 @@ function Sheet({ v, c, hid }: { v: EventView; c: CategoryRow; hid: string }) {
 }
 
 function Results({ v, c }: { v: EventView; c: CategoryRow }) {
-  const res = v.result(c.id), divs = v.divisions(c.id), rounds = v.rounds(c.id);
+  const res = v.standing(c.id), divs = v.divisions(c.id), rounds = v.rounds(c.id);
   if (!res.length) return <p>Sin resultados todavía.</p>;
   const table = (rows: ResultRow[]) => (
     <table><thead><tr><th className="n">Puesto</th><th>Rider</th><th>Club</th><th>Ronda</th><th className="n">Total</th></tr></thead>
-      <tbody>{rows.map(r => <tr key={r.athleteId}><td className="n">{r.hasScores && !r.out ? r.finalPosition : '–'}</td><td>{v.athleteName(r.athleteId)}{r.tied && ' (empate)'}</td><td>{v.athlete(r.athleteId)?.club}</td><td>{rounds[r.roundIdx]?.name}</td>
+      <tbody>{rows.map(r => <tr key={r.athleteId}><td className="n">{r.finalPosition || '–'}</td><td>{v.athleteName(r.athleteId)}{r.tied && ' (empate)'}</td><td>{v.athlete(r.athleteId)?.club}</td><td>{rounds[r.roundIdx]?.name}</td>
         <td className="n">{r.out ? OUT_LABEL[r.out] : r.hasScores ? fmt2(r.total) : '–'}</td></tr>)}</tbody></table>);
   if (!divs.length) return table(res);
-  return <>{divs.map(d => <div key={d ?? ''} className="keep"><h3>{d ?? 'Sin subcategoría'}</h3>{table(rankSubset(res.filter(r => v.division(r.athleteId) === d)))}</div>)}</>;
+  return <>{divs.map(d => <div key={d ?? ''} className="keep"><h3>{d ?? 'Sin subcategoría'}</h3>{table(v.standing(c.id, d))}</div>)}</>;
 }

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { EventBundle } from './types';
 
 export const TABLES = {
   members: 'event_members', categories: 'categories', rounds: 'rounds', athletes: 'athletes', heats: 'heats',
@@ -22,4 +23,14 @@ export async function loadRows(sb: SupabaseClient, k: Key, eventId: string, colu
     all.push(...(data ?? []));
     if (!data?.length || all.length >= (count ?? 0)) return all;
   }
+}
+
+/** Todo el evento, o null si no existe o no se puede ver. */
+export async function loadBundle(sb: SupabaseClient, eventId: string): Promise<EventBundle | null> {
+  const { data: event, error } = await sb.from('events').select('*').eq('id', eventId).maybeSingle();
+  if (error) throw error;
+  if (!event) return null;
+  const keys = Object.keys(TABLES) as Key[];
+  const vals = await Promise.all(keys.map(k => loadRows(sb, k, eventId)));
+  return { event, ...Object.fromEntries(keys.map((k, i) => [k, vals[i]])) } as unknown as EventBundle;
 }

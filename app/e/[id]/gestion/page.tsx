@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { DISCIPLINES, type EventView } from '@/lib/derive';
 import { regState, when } from '@/lib/registration';
-import { createCategory, deleteEvent, invite, loadResults, moveCategories, publishResults, removeMember, updateEvent } from '@/lib/actions';
+import { createCategory, deleteEvent, invite, loadLeaguesOf, loadResults, moveCategories, publishResults, removeMember, setInLeague, updateEvent } from '@/lib/actions';
 import { Confirm, EventHeader, EventTabs, Loading, initials, run } from '@/components/ui';
 import { ShareSheet } from '@/components/share';
 import { Icon } from '@/components/icons';
@@ -34,6 +34,7 @@ export default function Admin() {
         </div>
         {!isDir ? <div className="note" style={{ marginTop: 20 }}>Solo el director del evento puede cambiar la configuración.{!user && <> <Link href={`/login?next=/e/${id}/gestion`}>Entrar</Link></>}</div> : <>
           <Publish v={v} />
+          {v.b.event.owner_id === user?.id && <Leagues eventId={id} userId={user.id} />}
           <Cats v={v} />
           <Team v={v} />
           <Settings v={v} />
@@ -45,7 +46,7 @@ export default function Admin() {
   );
 }
 
-/** Fija el resultado oficial, que es el que cuenta para los rankings y el historial de cada rider. */
+/** Fija el resultado oficial, que es el que cuenta para las ligas y el historial de cada rider. */
 function Publish({ v }: { v: EventView }) {
   const ev = v.b.event;
   const [saved, setSaved] = useState<ResultDbRow[] | null>(null);
@@ -61,14 +62,27 @@ function Publish({ v }: { v: EventView }) {
   return <>
     <div className="sec"><h2>Resultados oficiales</h2>{ev.results_at && <span className="st done">Publicados</span>}</div>
     <div className="card">
-      <p>{stale ? 'El resultado ha cambiado desde que lo publicaste. Publícalo otra vez para actualizar los rankings.'
-        : done ? `Publicados el ${when(ev.results_at!)}. Cuentan para los rankings y salen en la ficha de cada rider.`
-          : 'Al publicarlos cuentan para los rankings y salen en la ficha de cada rider.'}</p>
+      <p>{stale ? 'El resultado ha cambiado desde que lo publicaste. Publícalo otra vez para actualizar las ligas.'
+        : done ? `Publicados el ${when(ev.results_at!)}. Cuentan para las ligas y salen en la ficha de cada rider.`
+          : 'Al publicarlos cuentan para el ranking oficial de sus ligas y salen en la ficha de cada rider.'}</p>
       {left.length > 0 && <p className="sub">Faltan por terminar: {left.map(c => c.name).join(', ')}. Solo se publican las categorías terminadas.</p>}
       {!done && <button className="btn y full" disabled={!rows.length} onClick={() => send(rows, 'Resultados publicados')}>{ev.results_at ? 'Publicar los cambios' : 'Publicar resultados'}</button>}
       {ev.results_at && <button className="btn danger full" onClick={() => setAsk(true)}>Retirar resultados</button>}
     </div>
-    {ask && <Confirm title="¿Retirar los resultados?" text="Dejan de contar para los rankings y de salir en las fichas. Las notas no se borran y puedes publicarlos otra vez." ok="Retirar" onNo={() => setAsk(false)} onYes={() => { setAsk(false); send([], 'Resultados retirados'); }} />}
+    {ask && <Confirm title="¿Retirar los resultados?" text="Dejan de contar para el ranking oficial de sus ligas y de salir en las fichas. Las notas no se borran y puedes publicarlos otra vez." ok="Retirar" onNo={() => setAsk(false)} onYes={() => { setAsk(false); send([], 'Resultados retirados'); }} />}
+  </>;
+}
+
+/** Ligas en las que suma este evento. */
+function Leagues({ eventId, userId }: { eventId: string; userId: string }) {
+  const [list, setList] = useState<Awaited<ReturnType<typeof loadLeaguesOf>> | null>(null);
+  const load = useCallback(() => loadLeaguesOf(userId, eventId).then(setList, () => undefined), [userId, eventId]);
+  useEffect(() => { load(); }, [load]);
+  if (!list) return null;
+  return <>
+    <div className="sec"><h2>Ligas</h2><Link className="lnk" href="/rankings">{list.length ? 'Ver ligas' : 'Crear una liga'}</Link></div>
+    {!list.length ? <div className="card sub">Una liga suma los resultados de varias competiciones en un ranking general.</div>
+      : <div className="group">{list.map(l => <label key={l.id} className="pick"><input type="checkbox" checked={l.on} onChange={async e => { const on = e.target.checked; await run(() => setInLeague(l.id, eventId, on), on ? `Añadido a ${l.name}` : `Quitado de ${l.name}`); load(); }} /><span><b>{l.name}</b></span></label>)}</div>}
   </>;
 }
 

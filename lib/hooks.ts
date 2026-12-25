@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { TABLES, loadBundle, loadRows, type Key } from './load';
 import { EventView } from './derive';
-import { TABLES, loadRows, type Key } from './load';
 import type { EventBundle } from './types';
 
 // Se recuerdan entre pantallas para que cambiar de pestaña sea instantáneo; al abrir cada una se vuelve a leer todo.
@@ -33,20 +33,13 @@ export function useEvent(eventId: string) {
   const [bundle, setBundle] = useState<EventBundle | null>(() => bundles.get(eventId) ?? null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadTable = useCallback((k: Key) => loadRows(supabase(), k, eventId), [eventId]);
-
   const reload = useCallback(async () => {
     try {
-      const { data: event, error } = await supabase().from('events').select('*').eq('id', eventId).maybeSingle();
-      if (error) throw error;
-      if (!event) { bundles.delete(eventId); setBundle(null); setError('Evento no encontrado'); return; }
-      const keys = Object.keys(TABLES) as Key[];
-      const vals = await Promise.all(keys.map(loadTable));
-      const b = { event } as EventBundle;
-      keys.forEach((k, i) => { (b as unknown as Record<string, unknown>)[k] = vals[i]; });
+      const b = await loadBundle(supabase(), eventId);
+      if (!b) { bundles.delete(eventId); setBundle(null); setError('Evento no encontrado'); return; }
       setBundle(b); setError(null);
     } catch (e) { setError((e as Error).message); }
-  }, [eventId, loadTable]);
+  }, [eventId]);
 
   useEffect(() => {
     reload();
@@ -56,7 +49,7 @@ export function useEvent(eventId: string) {
       ch.on('postgres_changes', { event: '*', schema: 'public', table: TABLES[k], filter: `event_id=eq.${eventId}` }, async () => {
         // Al aprobar una nota, el público pasa a poder leerla: cambia ride_status y hay que releer también las notas
         const keys: Key[] = k === 'rideStatus' ? ['scores', 'rideStatus'] : [k];
-        try { const vals = await Promise.all(keys.map(loadTable)); setBundle(b => (b ? { ...b, ...Object.fromEntries(keys.map((x, i) => [x, vals[i]])) } : b)); } catch { /* reintenta en el próximo cambio */ }
+        try { const vals = await Promise.all(keys.map(x => loadRows(supabase(), x, eventId))); setBundle(b => (b ? { ...b, ...Object.fromEntries(keys.map((x, i) => [x, vals[i]])) } : b)); } catch { /* reintenta en el próximo cambio */ }
       });
     });
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'events', filter: `id=eq.${eventId}` }, () => reload());
@@ -65,7 +58,7 @@ export function useEvent(eventId: string) {
     const onShow = () => { if (document.visibilityState === 'visible') reload(); };
     document.addEventListener('visibilitychange', onShow);
     return () => { document.removeEventListener('visibilitychange', onShow); sb.removeChannel(ch); };
-  }, [eventId, reload, loadTable]);
+  }, [eventId, reload]);
 
   useEffect(() => { if (bundle) bundles.set(bundle.event.id, bundle); }, [bundle]);
   const view = useMemo(() => (bundle ? new EventView(bundle) : null), [bundle]);

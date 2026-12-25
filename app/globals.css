@@ -304,6 +304,7 @@ table.sheet{border-collapse:separate;border-spacing:0;width:100%;font-variant-nu
 @media(max-width:700px){.bq{display:none}}
 
 /* Impresión */
+.onlyprint{display:none}
 .paper{color-scheme:light;background:#fff;color:#111;border-radius:var(--rad);box-shadow:var(--shadow);padding:20px;font-size:14px;overflow-x:auto}
 .paper header{margin-bottom:12px}.paper header p{margin:0;color:#555}
 .paper h3{margin:16px 0 6px}
@@ -316,6 +317,7 @@ table.sheet{border-collapse:separate;border-spacing:0;width:100%;font-variant-nu
 @page{margin:14mm}
 body{background:#fff;padding:0!important}
 .appbar,.big,.tabs,.noprint,.toast{display:none!important}
+.onlyprint{display:block}
 main,.wrap{padding:0!important;max-width:none}
 .paper{box-shadow:none;border-radius:0;padding:0;overflow:visible}
 .paper .pg+.pg{margin-top:0;break-before:page}.paper tr,.paper .keep{break-inside:avoid}

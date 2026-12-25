@@ -52,3 +52,15 @@ it('lee la tabla de puntos escrita a mano', () => {
   expect(parsePoints('100, 80;60\n40')).toEqual([100, 80, 60, 40]);
   expect(() => parsePoints('100, x')).toThrow(); expect(() => parsePoints('')).toThrow(); expect(() => parsePoints('50, 60')).toThrow();
 });
+
+it('con lista de patinadores, los demás no suman ni dejan sus puntos a otro', () => {
+  const rs = [res('e1', 'Ana', 1, 'Senior', 'Royals'), res('e1', 'Bea', 2, 'Senior', 'Alcoy')];
+  const s = season(rules, ev, rs, new Set(['Bea']));
+  expect(table(s)).toEqual([[1, 'Bea', 860]]);
+  expect(s.clubs.map(c => c.name)).toEqual(['Alcoy']);
+});
+
+it('marca los puntos provisionales', () => {
+  const s = season(rules, ev, [res('e1', 'Ana', 1), { ...res('e2', 'Ana', 2), provisional: true }]);
+  expect(s.categories[0].rows[0].results.map(x => x.provisional)).toEqual([false, true]);
+});

@@ -41,7 +41,7 @@ export function Now({ v, pub }: { v: EventView; pub?: boolean }) {
         {next.length ? <div className="group">{next.map(x => <CronoRow key={x.heat.id} v={v} pub={pub} item={x} />)}</div> : <div className="sub">No quedan series programadas.</div>}
         <div className="sec"><h2>Categorías</h2></div>
         <div className="grid2">{cats.map(c => {
-          const res = v.result(c.id).slice(0, 3);
+          const res = v.standing(c.id).slice(0, 3);
           const hs = v.heats(c.id);
           const done = hs.length > 0 && hs.every(h => h.status === 'done') && hs.some(h => v.roundIdx(h) === v.rounds(c.id).length - 1);
           return (

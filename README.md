@@ -14,10 +14,10 @@ Stack: **Next.js 16 (App Router) + Supabase (Postgres, Auth, Realtime) + Vercel*
 | Cronograma (días, pistas, pausas, horas fijas, retrasos) y exportación a CSV | `lib/schedule.ts`, `lib/export.ts` + tests en `tests/` |
 | Inscripción online (plazo, edades, plazas y lista de espera; los datos personales solo los lee el director) | `lib/registration.ts`, `supabase/migrations/0006_inscripciones.sql` |
 | Directo para el público: enlace y código QR, sin cuenta y solo para mirar. El público no abre conexiones de tiempo real (son limitadas y las usan los jueces): pide cada 5 segundos una copia que la CDN comparte entre todos | `app/directo/`, `app/api/directo/`, `lib/live.tsx`, `lib/snapshot.ts` |
-| Temporada: ficha única de cada rider, resultados oficiales publicados, rankings y clubes | `lib/season.ts`, `supabase/migrations/0007_temporada.sql` |
+| Ligas: competiciones y patinadores asociados, ranking general oficial o provisional, clubes, ficha única de cada rider y resultados oficiales | `lib/season.ts`, `supabase/migrations/0007_temporada.sql`, `0008_ligas.sql` |
 | Esquema de base de datos, permisos por rol (RLS), validación de notas, invitaciones, tiempo real | `supabase/migrations/` |
 | Pruebas de permisos contra Postgres | `supabase/tests/` |
-| Pantallas: eventos, nuevo evento, en vivo, pizarra para proyectar, cronograma editable, inscripción pública y su gestión, rankings de temporada, ficha e historial de cada rider, imprimir y exportar, categorías (sorteo, riders, tabla de ronda, resultado, formato), hoja de serie, cambios de riders con el sorteo hecho, juez (teclado numérico), juez principal con cronómetro, gestión (equipo e invitaciones, ajustes), cuenta | `app/` |
+| Pantallas: eventos, nuevo evento, en vivo, pizarra para proyectar, cronograma editable, inscripción pública y su gestión, ligas, ficha e historial de cada rider, imprimir y exportar, categorías (sorteo, riders, tabla de ronda, resultado, formato), hoja de serie, cambios de riders con el sorteo hecho, juez (teclado numérico), juez principal con cronómetro, gestión (equipo e invitaciones, ajustes), cuenta | `app/` |
 | Sistema visual (colores, navegación, tarjetas), iconos y app instalable en el móvil | `app/globals.css`, `components/icons.tsx`, `app/manifest.ts` |
 
 Roles: **director** (dueño o invitado como director: configura todo), **juez principal** (inicia y cierra series, lleva el cronómetro, aprueba y corrige notas, DNS/DNF/DSQ), **juez** (solo puntúa, solo sus notas, solo en series en marcha y hasta que se aprueban). El público ve resultados si el evento es público; con aprobación obligatoria, solo las notas aprobadas.
@@ -40,12 +40,12 @@ Roles: **director** (dueño o invitado como director: configura todo), **juez pr
 
 - `npm test`: tests de la lógica de puntuación.
 - `npm run typecheck` y `npm run build`: comprobaciones de tipos y compilación.
-- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después las migraciones, `supabase/tests/01_rls_checks.sql` y `supabase/tests/02_resultado_correcto.sql`. `03_dia_del_evento.sql`, `04_inscripciones.sql` y `05_temporada.sql` van después de 01, cada una en otra base, porque 02 borra el evento.
+- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después las migraciones, `supabase/tests/01_rls_checks.sql` y `supabase/tests/02_resultado_correcto.sql`. `03_dia_del_evento.sql`, `04_inscripciones.sql`, `05_temporada.sql` y `06_ligas.sql` van después de 01, cada una en otra base, porque 02 borra el evento.
 
 ## Pendiente (siguientes pasos)
 
 - Probar de punta a punta con un proyecto real de Supabase (auth por email y tiempo real).
-- Inscripciones online y pagos, rankings de circuito por puntos.
+- Cobro online de las inscripciones.
 - Mover el cálculo de resultados oficiales a una función de base de datos para que sea la única fuente de verdad.
 
 - Trickflow
