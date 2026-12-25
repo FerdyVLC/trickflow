@@ -1,5 +1,5 @@
 /* TrickFlow · sistema visual. Grises con un punto de verde, tarjetas claras y verde para acciones y lo que cuenta. Rojo solo para «en vivo», avisos y borrar.
-   Barlow para todo. */
+   Rubik para todo. */
 :root{color-scheme:light dark;
 --bg:light-dark(#eef1ef,#0f1412);--ink:light-dark(#17201c,#eff4f1);--card:light-dark(#fff,#19211d);--card2:light-dark(#e3e8e5,#27312c);--line:light-dark(#d8dfdb,#2e3a34);--field:light-dark(#7e8c85,#6c7b73);--mute:light-dark(#55635c,#a3b1aa);
 --y:light-dark(#0f7a4c,#3fd68a);--on:light-dark(#fff,#0b1510);--yl:light-dark(#dcf1e5,#17372a);--warn:light-dark(#fbe6e2,#40211e);--r:light-dark(#c9281c,#ff7a6f);--live:#d0291d;--g:light-dark(#0f7a4c,#5fd18b);--dk:#17201c;
@@ -364,6 +364,7 @@ main,.wrap{padding:0!important;max-width:none}
 /* Panel principal */
 .dash{max-width:1180px}
 .dashtop{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 20px;padding:6px 0 16px}
+@media(max-width:599px){.dashtop{flex-wrap:nowrap}.dashtop .btn{flex:none;min-height:46px;padding:0 14px;font-size:15px}}
 .dashtop p{margin:4px 0 0;color:var(--mute);font-size:15px}.dashtop p::first-letter{text-transform:uppercase}
 .find{position:relative;margin-bottom:16px;z-index:3}
 .find>.ic{position:absolute;left:15px;top:15px;color:var(--mute);pointer-events:none}

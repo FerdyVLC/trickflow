@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from 'next';
-import { Barlow } from 'next/font/google';
+import { Rubik } from 'next/font/google';
 import './globals.css';
 import { Toaster } from '@/components/ui';
 
-const body = Barlow({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-body', display: 'swap' });
-const logo = Barlow({ subsets: ['latin'], weight: '700', style: 'italic', variable: '--font-logo', display: 'swap' });
+const body = Rubik({ subsets: ['latin'], variable: '--font-body', display: 'swap' });
+const logo = Rubik({ subsets: ['latin'], weight: '700', style: 'italic', variable: '--font-logo', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'TrickFlow',
