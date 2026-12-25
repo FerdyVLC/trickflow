@@ -48,6 +48,8 @@ export function useEvent(eventId: string) {
     (Object.keys(TABLES) as Key[]).forEach(k => {
       ch.on('postgres_changes', { event: '*', schema: 'public', table: TABLES[k], filter: `event_id=eq.${eventId}` }, async () => {
         // Al aprobar una nota, el público pasa a poder leerla: cambia ride_status y hay que releer también las notas
+        // Quién puntúa en el ranking oficial no llega con el aviso: se vuelve a leer todo
+        if (k === 'athletes' && bundles.get(eventId)?.event.two_rankings) { reload(); return; }
         const keys: Key[] = k === 'rideStatus' ? ['scores', 'rideStatus'] : [k];
         try { const vals = await Promise.all(keys.map(x => loadRows(supabase(), x, eventId))); setBundle(b => (b ? { ...b, ...Object.fromEntries(keys.map((x, i) => [x, vals[i]])) } : b)); } catch { /* reintenta en el próximo cambio */ }
       });

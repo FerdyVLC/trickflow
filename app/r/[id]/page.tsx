@@ -33,7 +33,7 @@ export default function Rider() {
         <div className="sec"><h2>Historial</h2></div>
         <div className="group">{entries.map(x => { const r = x.results[0], e = x.event!; return (
           <Link key={x.id} className={`rk${r?.position ? ` p${r.position}` : ''}`} style={{ textDecoration: 'none' }} href={`/e/${e.id}`}><div className="pos">{r?.position ?? '–'}</div>
-            <div><b>{e.name}</b>{r?.tied && <Tie />}<div className="sub">{[r?.label ?? x.division ?? x.category?.name, e.starts_on && new Date(`${e.starts_on}T12:00`).toLocaleDateString('es-ES', { month: 'short', year: 'numeric' }), !r && 'sin resultado oficial'].filter(Boolean).join(' · ')}</div></div>
+            <div><b>{e.name}</b>{r?.tied && <Tie />}<div className="sub">{[r?.label ?? x.division ?? x.category?.name, e.starts_on && new Date(`${e.starts_on}T12:00`).toLocaleDateString('es-ES', { month: 'short', year: 'numeric' }), !r && 'sin resultado publicado'].filter(Boolean).join(' · ')}</div></div>
             <div className="tot">{r?.out ? <span className="out">{OUT_LABEL[r.out]}</span> : r?.position ? fmt2(Number(r.total)) : ''}</div></Link>); })}</div>
         {isOwner && <Manage key={rider.id} rider={rider} entries={entries} onChange={load} />}
       </main>
@@ -43,14 +43,16 @@ export default function Rider() {
 }
 
 function Private({ id }: { id: string }) {
-  const [f, setF] = useState<{ birth: string; license: string; federation: string } | null>(null);
-  useEffect(() => { loadRiderPrivate(id).then(p => setF({ birth: p?.birth ?? '', license: p?.license ?? '', federation: p?.federation ?? '' }), () => undefined); }, [id]);
+  const [f, setF] = useState<{ birth: string; license: string; federation: string; spanish: string } | null>(null);
+  useEffect(() => { loadRiderPrivate(id).then(p => setF({ birth: p?.birth ?? '', license: p?.license ?? '', federation: p?.federation ?? '', spanish: p?.spanish_id == null ? '' : p.spanish_id ? 'si' : 'no' }), () => undefined); }, [id]);
   if (!f) return null;
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   return <>
     <div className="sec"><h2>Datos privados</h2></div>
-    <form className="card" onSubmit={e => { e.preventDefault(); run(() => saveRiderPrivate(id, { birth: f.birth || null, license: f.license.trim() || null, federation: f.federation.trim() || null }), 'Datos guardados'); }}>
+    <form className="card" onSubmit={e => { e.preventDefault(); run(() => saveRiderPrivate(id, { birth: f.birth || null, license: f.license.trim() || null, federation: f.federation.trim() || null, spanish_id: f.spanish ? f.spanish === 'si' : null }), 'Datos guardados'); }}>
       <p className="hint">Solo los ves tú. No salen en la ficha pública ni en los resultados.</p>
+      <label className="f" htmlFor="ps">DNI español</label><select id="ps" value={f.spanish} onChange={set('spanish')}><option value="">Sin indicar</option><option value="si">Sí</option><option value="no">No</option></select>
+      <p className="hint" style={{ margin: '6px 0 0' }}>Decide si puntúa en los rankings oficiales. No hace falta el número.</p>
       <label className="f" htmlFor="pb">Fecha de nacimiento</label><input id="pb" type="date" value={f.birth} onChange={set('birth')} />
       <label className="f" htmlFor="pl">Licencia</label><input id="pl" type="text" maxLength={60} value={f.license} onChange={set('license')} />
       <label className="f" htmlFor="pf">Federación</label><input id="pf" type="text" maxLength={120} value={f.federation} onChange={set('federation')} />

@@ -33,12 +33,20 @@ export async function loadImported(sb: SupabaseClient, event: Pick<EventRow, 'id
   return data as EventBundle['imported'];
 }
 
+/** Riders que puntúan en el ranking oficial. La base de datos solo lo dice en los eventos que lo tienen. */
+export async function loadOfficial(sb: SupabaseClient, event: Pick<EventRow, 'id' | 'two_rankings'>): Promise<EventBundle['official']> {
+  if (!event.two_rankings) return undefined;
+  const { data, error } = await sb.rpc('official_athletes', { e: event.id });
+  if (error) throw error;
+  return data as string[];
+}
+
 /** Todo el evento, o null si no existe o no se puede ver. */
 export async function loadBundle(sb: SupabaseClient, eventId: string): Promise<EventBundle | null> {
   const { data: event, error } = await sb.from('events').select('*').eq('id', eventId).maybeSingle();
   if (error) throw error;
   if (!event) return null;
   const keys = Object.keys(TABLES) as Key[];
-  const [imported, ...vals] = await Promise.all([loadImported(sb, event), ...keys.map(k => loadRows(sb, k, eventId))]);
-  return { event, imported, ...Object.fromEntries(keys.map((k, i) => [k, vals[i]])) } as unknown as EventBundle;
+  const [imported, official, ...vals] = await Promise.all([loadImported(sb, event), loadOfficial(sb, event), ...keys.map(k => loadRows(sb, k, eventId))]);
+  return { event, imported, official, ...Object.fromEntries(keys.map((k, i) => [k, vals[i]])) } as unknown as EventBundle;
 }

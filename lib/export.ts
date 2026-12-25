@@ -20,14 +20,16 @@ export function toCsv(rows: Cell[][]): string {
 }
 
 export function resultsCsv(v: EventView): string {
-  const rows: Cell[][] = [['Categoría', 'Puesto', 'Rider', 'Club', 'Subcategoría', 'Puesto en su subcategoría', 'Última ronda', 'Total', 'Estado', 'Situación']];
+  const two = v.rankings.includes('oficial');
+  const rows: Cell[][] = [['Categoría', 'Puesto', 'Rider', 'Club', 'Subcategoría', 'Puesto en su subcategoría', 'Última ronda', 'Total', 'Estado', 'Situación', ...(two ? ['Puesto en el ranking oficial'] : [])]];
   for (const c of v.categories()) {
     const res = v.standing(c.id), rounds = v.rounds(c.id);
     const own = new Map(v.divisions(c.id).flatMap(d => v.standing(c.id, d)).map(r => [r.athleteId, r.finalPosition]));
+    const divs = v.divisions(c.id), official = new Map(two ? (divs.length ? divs : [undefined]).flatMap(d => v.ranking('oficial', c.id, d)).map(r => [r.athleteId, r.finalPosition]) : []);
     for (const r of res) {
       const a = v.athlete(r.athleteId);
       const scored = r.hasScores && !r.out;
-      rows.push([c.name, r.finalPosition || null, a?.name, a?.club, a?.division, own.get(r.athleteId) || null, rounds[r.roundIdx]?.name, scored ? r.total : null, r.out ? OUT_LABEL[r.out] : r.tied ? 'Empate' : null, v.finished(c.id) ? 'Final' : 'Provisional']);
+      rows.push([c.name, r.finalPosition || null, a?.name, a?.club, a?.division, own.get(r.athleteId) || null, rounds[r.roundIdx]?.name, scored ? r.total : null, r.out ? OUT_LABEL[r.out] : r.tied ? 'Empate' : null, v.finished(c.id) ? 'Final' : 'Provisional', ...(two ? [official.get(r.athleteId) || null] : [])]);
     }
   }
   return toCsv(rows);

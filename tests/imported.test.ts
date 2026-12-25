@@ -23,6 +23,13 @@ describe('evento trasladado', () => {
     const tie = new EventView({ ...v.b, imported: [row('ana', 3, 10), row('bea', 1, 30), row('cai', 2, 20), row('dani', 3, 10)] });
     expect(tie.podium('c').map(r => r.finalPosition)).toEqual([1, 2, 3, 3]);
   });
+  it('con dos rankings, el oficial recoloca los puestos y sale en la exportación', () => {
+    expect(v.rankings).toEqual(['competicion']);
+    const two = new EventView({ ...v.b, event: { ...v.b.event, two_rankings: true }, official: ['ana', 'cai'] });
+    expect(two.ranking('competicion', 'c')).toEqual(v.standing('c'));
+    expect(two.ranking('oficial', 'c').map(r => [r.athleteId, r.finalPosition])).toEqual([['ana', 1], ['cai', 0]]);
+    expect(resultsCsv(two)).toContain('U14;2;ana;;;;Final;18,13;;Final;1');
+  });
   it('está terminado aunque no tenga series', () => {
     expect(v.finished('c')).toBe(true);
     expect(v.stage()).toEqual({ status: 'done', text: 'Resultados publicados' });

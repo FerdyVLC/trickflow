@@ -3,11 +3,13 @@ import Link from 'next/link';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from '@/lib/hooks';
-import { deleteCircuit, loadCircuit, loadCompeting, loadMyEvents, loadProvisional, saveCircuit } from '@/lib/actions';
+import { deleteCircuit, loadCircuit, loadCompeting, loadMyEvents, loadProvisional, saveCircuit, setLeagueTwoRankings } from '@/lib/actions';
 import { DEFAULT_POINTS, byCategory, formatSmall, nameKey, parsePoints, parseSmall, season } from '@/lib/season';
 import { clubsCsv, download, fileName, seasonCsv } from '@/lib/export';
 import { Confirm, Header, Loading, MainTabs, Tie, run, toast } from '@/components/ui';
 import { Icon } from '@/components/icons';
+import { RANKING_TITLE, officialResults, type Ranking } from '@/lib/official';
+import { OfficialSetup, RankingSwitch } from '@/components/official';
 import type { CircuitEventRow, CircuitRow, ResultDbRow } from '@/lib/types';
 
 type Data = Awaited<ReturnType<typeof loadCircuit>>;
@@ -25,10 +27,12 @@ function Circuit() {
   const [tab, setTab] = useState<Tab>((params.get('tab') as Tab) || 'ranking');
   const [cat, setCat] = useState(params.get('cat') ?? '');
   const [want, setWant] = useState<boolean | null>(params.get('ver') === 'provisional' || null);
+  const [pick, setPick] = useState<Ranking>(params.get('ranking') === 'oficial' ? 'oficial' : 'competicion');
   const [now, setNow] = useState<{ rows: ResultDbRow[]; at: number } | null>(null);
   const load = useCallback(() => loadCircuit(id).then(x => { setD(x); setError(null); }, e => setError((e as Error).message)), [id]);
   useEffect(() => { if (ready) load(); }, [ready, user?.id, load]);
-  // Se ve lo oficial salvo que se pida lo provisional, o que todavía no haya nada oficial
+  const two = !!d?.circuit.two_rankings, which: Ranking = two ? pick : 'competicion';
+  // Se ve lo publicado salvo que se pida lo provisional, o que todavía no haya nada publicado
   const live = !!d?.open.length && (want ?? !d.results.length);
   useEffect(() => {
     if (!d || !live) return;
@@ -45,20 +49,22 @@ function Circuit() {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', again); };
   }, [live, load]);
   const events = useMemo(() => (d?.events ?? []).filter(e => e.event), [d]);
-  const s = useMemo(() => (d ? season(d.circuit, events.map(e => ({ id: e.event_id, weight: e.weight })), live && now ? [...d.results, ...now.rows] : d.results) : null), [d, events, live, now]);
+  const rows = useMemo(() => { const all = [...(d?.results ?? []), ...(live && now ? now.rows : [])]; return d && which === 'oficial' ? officialResults(all, d.spanish) : all; }, [d, live, now, which]);
+  const s = useMemo(() => (d ? season(d.circuit, events.map(e => ({ id: e.event_id, weight: e.weight })), rows) : null), [d, events, rows]);
   if (!d || !s) return <Loading error={error} />;
   const c = d.circuit, isOwner = c.owner_id === user?.id;
   const cur = s.categories.find(x => x.key === cat) ?? s.categories[0];
   const waiting = live && !now;
   const openEvents = events.filter(e => d.open.includes(e.event_id));
-  const url = () => `${window.location.origin}/t/${id}${live && d.results.length ? '?ver=provisional' : ''}`;
-  const file = (what: string) => fileName(c.name, live ? `${what} provisional ${new Date().toLocaleDateString('sv')}` : what);
+  const query = [live && d.results.length && 'ver=provisional', which === 'oficial' && 'ranking=oficial'].filter(Boolean).join('&');
+  const url = () => `${window.location.origin}/t/${id}${query && `?${query}`}`;
+  const file = (what: string) => fileName(c.name, live ? `${what}${two ? ` ${which}` : ''} provisional ${new Date().toLocaleDateString('sv')}` : `${what}${two ? ` ${which}` : ''}`);
   const evName = (eid: string) => events.find(e => e.event_id === eid)?.event?.name ?? '';
   async function share() {
     try { if (navigator.share) await navigator.share({ title: c.name, url: url() }); else { await navigator.clipboard.writeText(url()); toast('Enlace de la liga copiado'); } }
     catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo compartir el enlace'); }
   }
-  const empty = <div className="empty card"><Icon n="trophy" /><h3>Todavía no hay puntos</h3>{live ? 'Saldrán con las primeras notas.' : 'Salen cuando empieza una de sus competiciones.'}{isOwner && !events.length && ' Elige qué eventos suman en Ajustes.'}</div>;
+  const empty = <div className="empty card"><Icon n="trophy" /><h3>Todavía no hay puntos</h3>{which === 'oficial' && rows.length === 0 && (d.results.length || now?.rows.length) ? 'Aún no hay riders marcados con DNI español.' : live ? 'Saldrán con las primeras notas.' : 'Salen cuando empieza una de sus competiciones.'}{isOwner && !events.length && ' Elige qué eventos suman en Ajustes.'}</div>;
   return (
     <>
       <Header title={c.name} sub={[`${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`, c.best_of ? c.best_of === 1 ? 'cuenta el mejor resultado' : `cuentan los ${c.best_of} mejores resultados` : 'cuentan todos los resultados'].join(' · ')} back="/rankings"
@@ -66,10 +72,11 @@ function Circuit() {
       <main className="wrap"><div className="noprint">
         <div className="subtabs">{TABS.filter(([k]) => isOwner || (k !== 'ajustes' && k !== 'riders')).map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
         {isOwner && !c.published && tab !== 'ajustes' && <div className="note" style={{ marginTop: 0 }}>Esta liga solo la ves tú. <button className="lnk" onClick={() => setTab('ajustes')}>Publicarla en Ajustes</button></div>}
+        {(tab === 'ranking' || tab === 'clubes') && two && <RankingSwitch value={which} onChange={setPick} />}
         {(tab === 'ranking' || tab === 'clubes') && openEvents.length > 0 && <>
-          {d.results.length > 0 && <div className="seg" style={{ marginBottom: 12 }}>{[false, true].map(x => <button key={String(x)} className={live === x ? 'on' : ''} aria-pressed={live === x} onClick={() => setWant(x)}>{x ? 'Provisional' : 'Oficial'}</button>)}</div>}
+          {d.results.length > 0 && <div className="seg" style={{ marginBottom: 12 }}>{[false, true].map(x => <button key={String(x)} className={live === x ? 'on' : ''} aria-pressed={live === x} onClick={() => setWant(x)}>{x ? 'Provisional' : 'Publicado'}</button>)}</div>}
           <div className="note" style={{ marginTop: 0 }}>{live ? <>Incluye cómo {openEvents.length === 1 ? 'va' : 'van'} ahora {openEvents.map(e => e.event!.name).join(', ')}. Los puestos pueden cambiar.{now && <> Actualizado a las {new Date(now.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}.</>}</>
-            : <>Falta el resultado oficial de {openEvents.map(e => e.event!.name).join(', ')}. En Provisional ves cómo quedaría ahora.</>}</div></>}
+            : <>Falta publicar el resultado de {openEvents.map(e => e.event!.name).join(', ')}. En Provisional ves cómo quedaría ahora.</>}</div></>}
         {(tab === 'ranking' || tab === 'clubes') && waiting && <div className="sk" style={{ height: 200 }} />}
         {tab === 'ranking' && !waiting && (!cur ? empty : <>
           {s.categories.length > 1 && <select aria-label="Categoría" value={cur.key} onChange={e => setCat(e.target.value)} style={{ marginBottom: 14 }}>{s.categories.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}</select>}
@@ -99,7 +106,7 @@ function Circuit() {
         {tab === 'ajustes' && isOwner && <Settings d={d} onSaved={load} />}
         </div>
         {!waiting && <article className="paper onlyprint">
-          {s.categories.map(k => <section key={k.key} className="pg"><header><p>{c.name}</p><h2>{k.label}</h2><p>{live && now ? `Ranking provisional · ${new Date(now.at).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}` : 'Ranking oficial'}</p></header>
+          {s.categories.map(k => <section key={k.key} className="pg"><header><p>{c.name}</p><h2>{two ? `${k.label} · ${RANKING_TITLE[which]}` : k.label}</h2><p>{live && now ? `Ranking provisional · ${new Date(now.at).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}` : 'Ranking con resultados publicados'}</p></header>
             <table><thead><tr><th className="n">Puesto</th><th>Rider</th><th>Club</th>{events.map(e => <th key={e.event_id} className="ev">{e.event!.name}{live && d.open.includes(e.event_id) && ' (prov.)'}</th>)}<th className="n">Puntos</th></tr></thead>
               <tbody>{k.rows.map(r => <tr key={r.id}><td className="n">{r.position}</td><td>{r.name}{r.tied && ' (empate)'}</td><td>{r.club}</td>{events.map(e => { const x = r.results.find(y => y.eventId === e.event_id); return <td key={e.event_id} className="n">{x && (x.counts ? pts(x.points) : <s>{pts(x.points)}</s>)}</td>; })}<td className="n"><b>{pts(r.total)}</b></td></tr>)}</tbody></table></section>)}
         </article>}
@@ -186,6 +193,7 @@ function Settings({ d, onSaved }: { d: Data; onSaved: () => Promise<void> }) {
             <select id={`m${k}`} value={v == null ? '' : nameKey(v)} onChange={e => setLabel(k, e.target.value)}>
               <option value={k}>Cuenta como {l}</option>{labels.filter(([o]) => o !== k && !(o in f.map)).map(([o, n]) => <option key={o} value={o}>Cuenta como {n}</option>)}<option value="">No cuenta en esta liga</option></select></div>; })}
         </div></>}
+      <OfficialSetup what="liga" on={c.two_rankings} setOn={x => setLeagueTwoRankings(c.id, x)} eventIds={d.events.map(e => e.event_id)} mine onChange={onSaved} />
       <div style={{ marginTop: 22 }}><button className="btn y full" onClick={save}>Guardar liga</button></div>
       <button className="btn danger full" style={{ marginTop: 10 }} onClick={() => setAsk(true)}>Eliminar liga</button>
       {ask && <Confirm title="¿Eliminar la liga?" text="Los eventos y sus resultados no se tocan. No se puede deshacer." ok="Eliminar" onNo={() => setAsk(false)}

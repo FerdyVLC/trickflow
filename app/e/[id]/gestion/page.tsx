@@ -7,6 +7,7 @@ import { DISCIPLINES, type EventView } from '@/lib/derive';
 import { regState, when } from '@/lib/registration';
 import { createCategory, deleteEvent, invite, loadLeaguesOf, loadResults, moveCategories, publishResults, removeMember, setInLeague, updateEvent } from '@/lib/actions';
 import { Confirm, EventHeader, EventTabs, Loading, initials, run } from '@/components/ui';
+import { OfficialSetup } from '@/components/official';
 import { ShareSheet } from '@/components/share';
 import { Icon } from '@/components/icons';
 import type { ResultDbRow, Role } from '@/lib/types';
@@ -16,7 +17,7 @@ const ROLE_LABEL: Record<Role, string> = { judge: 'Juez del panel', head_judge: 
 export default function Admin() {
   const { id } = useParams<{ id: string }>();
   const { user, ready } = useSession();
-  const { view: v, error } = useEvent(id);
+  const { view: v, error, reload } = useEvent(id);
   const [share, setShare] = useState(false);
   if (!v || !ready) return <Loading error={error} />;
   const isDir = v.roleOf(user?.id) === 'director';
@@ -34,6 +35,7 @@ export default function Admin() {
         </div>
         {!isDir ? <div className="note" style={{ marginTop: 20 }}>Solo el director del evento puede cambiar la configuración.{!user && <> <Link href={`/login?next=/e/${id}/gestion`}>Entrar</Link></>}</div> : <>
           <Publish v={v} />
+          <OfficialSetup what="competición" on={v.b.event.two_rankings} setOn={x => updateEvent(id, { two_rankings: x })} eventIds={[id]} mine={v.b.event.owner_id === user?.id} onChange={reload} />
           {v.b.event.owner_id === user?.id && <Leagues eventId={id} userId={user.id} />}
           <Cats v={v} />
           <Team v={v} />
@@ -53,7 +55,7 @@ function Publish({ v }: { v: EventView }) {
   const [ask, setAsk] = useState(false);
   const load = useCallback(() => (ev.results_at ? loadResults([ev.id]).then(setSaved, () => setSaved(null)) : setSaved([])), [ev.id, ev.results_at]);
   useEffect(() => { load(); }, [load]);
-  if (v.imported) return <><div className="sec"><h2>Resultados oficiales</h2><span className="st done">Publicados</span></div><div className="card"><p>Vienen de otra aplicación tal como se publicaron. Cuentan para las ligas y salen en la ficha de cada rider, y no se vuelven a calcular.</p></div></>;
+  if (v.imported) return <><div className="sec"><h2>Resultados</h2><span className="st done">Publicados</span></div><div className="card"><p>Vienen de otra aplicación tal como se publicaron. Cuentan para las ligas y salen en la ficha de cada rider, y no se vuelven a calcular.</p></div></>;
   if (!v.b.heats.length) return null;
   const rows = v.official(), left = v.categories().filter(c => !v.finished(c.id));
   const sign = (l: Pick<ResultDbRow, 'athlete_id' | 'label' | 'position' | 'total' | 'out' | 'tied'>[]) => JSON.stringify(l.map(r => [r.athlete_id, r.label, r.position, Number(r.total).toFixed(2), r.out, r.tied]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
@@ -61,16 +63,16 @@ function Publish({ v }: { v: EventView }) {
   const done = !!ev.results_at && !stale;
   const send = (list: typeof rows, msg: string) => run(async () => { await publishResults(ev.id, list); await loadResults([ev.id]).then(setSaved); }, msg);
   return <>
-    <div className="sec"><h2>Resultados oficiales</h2>{ev.results_at && <span className="st done">Publicados</span>}</div>
+    <div className="sec"><h2>Resultados</h2>{ev.results_at && <span className="st done">Publicados</span>}</div>
     <div className="card">
       <p>{stale ? 'El resultado ha cambiado desde que lo publicaste. Publícalo otra vez para actualizar las ligas.'
         : done ? `Publicados el ${when(ev.results_at!)}. Cuentan para las ligas y salen en la ficha de cada rider.`
-          : 'Al publicarlos cuentan para el ranking oficial de sus ligas y salen en la ficha de cada rider.'}</p>
+          : 'Al publicarlos cuentan para sus ligas y salen en la ficha de cada rider.'}</p>
       {left.length > 0 && <p className="sub">Faltan por terminar: {left.map(c => c.name).join(', ')}. Solo se publican las categorías terminadas.</p>}
       {!done && <button className="btn y full" disabled={!rows.length} onClick={() => send(rows, 'Resultados publicados')}>{ev.results_at ? 'Publicar los cambios' : 'Publicar resultados'}</button>}
       {ev.results_at && <button className="btn danger full" onClick={() => setAsk(true)}>Retirar resultados</button>}
     </div>
-    {ask && <Confirm title="¿Retirar los resultados?" text="Dejan de contar para el ranking oficial de sus ligas y de salir en las fichas. Las notas no se borran y puedes publicarlos otra vez." ok="Retirar" onNo={() => setAsk(false)} onYes={() => { setAsk(false); send([], 'Resultados retirados'); }} />}
+    {ask && <Confirm title="¿Retirar los resultados?" text="Dejan de contar para sus ligas y de salir en las fichas. Las notas no se borran y puedes publicarlos otra vez." ok="Retirar" onNo={() => setAsk(false)} onYes={() => { setAsk(false); send([], 'Resultados retirados'); }} />}
   </>;
 }
 

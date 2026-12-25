@@ -121,7 +121,7 @@ function Leaders({ l, more }: { l: League; more: boolean }) {
   return <section>
     <div className="sec"><h2>Líderes de la liga</h2>{more && <Link className="lnk" href="/rankings">Ver ligas</Link>}</div>
     <div className="group">
-      <Link className="item" href={`/t/${l.circuit.id}`}><span className="av"><Icon n="trophy" /></span><span className="tx"><b>{l.circuit.name}</b><span className="sub">{l.total ? `${l.done} de ${l.total} eventos con resultado oficial` : 'Aún no tiene eventos'}</span></span><Icon n="next" /></Link>
+      <Link className="item" href={`/t/${l.circuit.id}`}><span className="av"><Icon n="trophy" /></span><span className="tx"><b>{l.circuit.name}</b><span className="sub">{l.total ? `${l.done} de ${l.total} eventos con resultado publicado` : 'Aún no tiene eventos'}</span></span><Icon n="next" /></Link>
       {l.leaders.map(x => <Link key={x.key} className="ldr" href={`/t/${l.circuit.id}?cat=${encodeURIComponent(x.key)}`}><span><small>{x.label}</small><b>{x.name}</b>{x.tied && <span className="tie">Empate</span>}</span><span className="tot">{x.points.toLocaleString('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' })}</span></Link>)}
     </div>
   </section>;

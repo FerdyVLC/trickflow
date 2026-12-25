@@ -6,6 +6,7 @@ import { fmt2, hm, type EventView } from '@/lib/derive';
 import { OUT_LABEL, formatCode, maxFor, rideLabels, type ResultRow } from '@/lib/scoring';
 import { download, fileName, resultsCsv, ridersCsv, scoresCsv } from '@/lib/export';
 import { EventHeader, EventTabs, Loading, toast } from '@/components/ui';
+import { RANKING_TITLE, type Ranking } from '@/lib/official';
 import { when } from '@/lib/registration';
 import { Icon } from '@/components/icons';
 import type { CategoryRow } from '@/lib/types';
@@ -47,7 +48,7 @@ export default function Print() {
           {doc === 'series' && cats.map(c => <section key={c.id} className="pg"><Head v={v} title={c.name} sub="Sorteo" /><Series v={v} c={c} /></section>)}
           {doc === 'hojas' && cats.flatMap(c => v.heats(c.id).map(h => <section key={h.id} className="pg"><Sheet v={v} c={c} hid={h.id} /></section>))}
           {doc === 'hojas' && !cats.some(c => v.heats(c.id).length) && <p>Genera antes el sorteo.</p>}
-          {doc === 'resultados' && cats.map(c => <section key={c.id} className="pg"><Head v={v} title={c.name} sub={v.finished(c.id) ? 'Resultado final' : v.heats(c.id).length ? `Resultado provisional · ${when(new Date().toISOString())}` : 'Resultados'} /><Results v={v} c={c} /></section>)}
+          {doc === 'resultados' && cats.flatMap(c => v.rankings.map(k => <section key={c.id + k} className="pg"><Head v={v} title={v.rankings.length > 1 ? `${c.name} · ${RANKING_TITLE[k]}` : c.name} sub={v.finished(c.id) ? 'Resultado final' : v.heats(c.id).length ? `Resultado provisional · ${when(new Date().toISOString())}` : 'Resultados'} /><Results v={v} c={c} k={k} /></section>))}
         </article>
       </main>
       <EventTabs v={v} active="gestion" />
@@ -95,13 +96,13 @@ function Sheet({ v, c, hid }: { v: EventView; c: CategoryRow; hid: string }) {
   </>;
 }
 
-function Results({ v, c }: { v: EventView; c: CategoryRow }) {
-  const res = v.standing(c.id), divs = v.divisions(c.id), rounds = v.rounds(c.id);
-  if (!res.length) return <p>Sin resultados todavía.</p>;
+function Results({ v, c, k }: { v: EventView; c: CategoryRow; k: Ranking }) {
+  const res = v.ranking(k, c.id), divs = v.divisions(c.id), rounds = v.rounds(c.id);
+  if (!res.length) return <p>{k === 'oficial' && v.standing(c.id).length ? 'Ningún rider de esta categoría está en el ranking oficial.' : 'Sin resultados todavía.'}</p>;
   const table = (rows: ResultRow[]) => (
     <table><thead><tr><th className="n">Puesto</th><th>Rider</th><th>Club</th><th>Ronda</th><th className="n">Total</th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.athleteId}><td className="n">{r.finalPosition || '–'}</td><td>{v.athleteName(r.athleteId)}{r.tied && ' (empate)'}</td><td>{v.athlete(r.athleteId)?.club}</td><td>{rounds[r.roundIdx]?.name}</td>
         <td className="n">{r.out ? OUT_LABEL[r.out] : r.hasScores ? fmt2(r.total) : '–'}</td></tr>)}</tbody></table>);
   if (!divs.length) return table(res);
-  return <>{divs.map(d => <div key={d ?? ''} className="keep"><h3>{d ?? 'Sin subcategoría'}</h3>{table(v.standing(c.id, d))}</div>)}</>;
+  return <>{divs.filter(d => v.ranking(k, c.id, d).length).map(d => <div key={d ?? ''} className="keep"><h3>{d ?? 'Sin subcategoría'}</h3>{table(v.ranking(k, c.id, d))}</div>)}</>;
 }
