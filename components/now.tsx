@@ -27,7 +27,7 @@ export function Now({ v, pub }: { v: EventView; pub?: boolean }) {
       {!cats.length ? (
         <div className="empty card"><Icon n="list" /><h3>El evento está vacío</h3>{pub ? 'Las categorías y los riders aparecerán aquí.' : 'El director crea las categorías, apunta riders y genera el sorteo en Gestión.'}</div>
       ) : <>
-        {live.length ? live.map(({ heat: h, category: c }) => (
+        {v.imported ? <div className="card"><b>Competición trasladada de otra aplicación.</b><div className="sub">Conserva los resultados que se publicaron. No tiene series ni cronograma.</div></div> : <>{live.length ? live.map(({ heat: h, category: c }) => (
           <Link key={h.id} className="heat live livecard" href={to.heat(h.id)}>
             <div className="hh"><Badge status="live" /><Timer v={v} heat={h} /></div>
             <h2>{c.name}</h2>
@@ -38,12 +38,12 @@ export function Now({ v, pub }: { v: EventView; pub?: boolean }) {
           </Link>
         )) : <div className="card"><b>No hay ninguna serie en marcha.</b><div className="sub">{pub ? 'Cuando empiece una, aparecerá aquí sola.' : 'El juez principal la inicia desde su panel.'}</div></div>}
         <div className="sec"><h2>Próximas series</h2><Link className="lnk" href={to.schedule}>{pub ? 'Ver horario' : 'Ver cronograma'}</Link></div>
-        {next.length ? <div className="group">{next.map(x => <CronoRow key={x.heat.id} v={v} pub={pub} item={x} />)}</div> : <div className="sub">No quedan series programadas.</div>}
+        {next.length ? <div className="group">{next.map(x => <CronoRow key={x.heat.id} v={v} pub={pub} item={x} />)}</div> : <div className="sub">No quedan series programadas.</div>}</>}
         <div className="sec"><h2>Categorías</h2></div>
         <div className="grid2">{cats.map(c => {
           const res = v.standing(c.id).slice(0, 3);
           const hs = v.heats(c.id);
-          const done = hs.length > 0 && hs.every(h => h.status === 'done') && hs.some(h => v.roundIdx(h) === v.rounds(c.id).length - 1);
+          const done = !!v.imported || hs.length > 0 && hs.every(h => h.status === 'done') && hs.some(h => v.roundIdx(h) === v.rounds(c.id).length - 1);
           return (
             <Link key={c.id} className="heat" href={to.category(c.id)}>
               <div className="hh"><b>{c.name}</b><Badge status={done ? 'done' : hs.some(h => h.status === 'live') ? 'live' : 'scheduled'} text={done ? 'Resultados' : undefined} /></div>

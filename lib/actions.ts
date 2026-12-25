@@ -6,7 +6,7 @@ import { loadBundle } from './load';
 import { EventView, type OfficialRow } from './derive';
 import { DEFAULT_POINTS } from './season';
 import type { PlanItem } from './schedule';
-import type { CategoryRow, CircuitEventRow, CircuitRiderRow, CircuitRow, EntryStatus, EventRow, HeatRow, RegistrationRow, RegistrationStatus, ResultDbRow, RiderRow, Role } from './types';
+import type { CategoryRow, CircuitEventRow, CircuitRiderRow, CircuitRow, EntryStatus, EventRow, HeatRow, RegistrationRow, RegistrationStatus, ResultDbRow, RiderPrivate, RiderRow, Role } from './types';
 
 async function ok<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
   const { data, error } = await p;
@@ -259,6 +259,9 @@ export async function loadRider(id: string) {
   return { rider, entries: entries.sort((a, b) => (b.event?.starts_on ?? '').localeCompare(a.event?.starts_on ?? '')) };
 }
 export async function saveRider(id: string, patch: { name: string; club: string | null }) { await ok(supabase().from('riders').update(patch).eq('id', id)); }
+/** Solo devuelve algo a quien tiene la ficha. */
+export async function loadRiderPrivate(id: string) { return ok(supabase().from('rider_private').select('birth,license,federation').eq('rider_id', id).maybeSingle()) as Promise<RiderPrivate | null>; }
+export async function saveRiderPrivate(id: string, d: RiderPrivate) { await ok(supabase().from('rider_private').upsert({ rider_id: id, ...d })); }
 export async function mergeRiders(keep: string, gone: string) { await ok(supabase().rpc('merge_riders', { keep, gone })); }
 export async function splitRider(athleteId: string) { return ok(supabase().rpc('split_rider', { a: athleteId })) as Promise<string>; }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_POINTS, nameKey, parsePoints, season } from '../lib/season';
+import { DEFAULT_POINTS, formatSmall, nameKey, parsePoints, parseSmall, season } from '../lib/season';
 import type { ResultDbRow } from '../lib/types';
 
 const res = (event_id: string, rider: string, position: number | null, label = 'Senior', club: string | null = null): ResultDbRow =>
@@ -63,4 +63,23 @@ it('con lista de patinadores, los demás no suman ni dejan sus puntos a otro', (
 it('marca los puntos provisionales', () => {
   const s = season(rules, ev, [res('e1', 'Ana', 1), { ...res('e2', 'Ana', 2), provisional: true }]);
   expect(s.categories[0].rows[0].results.map(x => x.provisional)).toEqual([false, true]);
+});
+
+describe('puntos según cuántos compiten', () => {
+  const small = { ...rules, points_small: { 1: [48], 2: [52, 48], 3: [65, 52, 48] } };
+  it('usa la tabla de su tamaño y, si no hay, la general', () => {
+    const r = season(small, ev, [res('e1', 'Ana', 1), res('e1', 'Bea', 2), ...['Ana', 'Bea', 'Cai', 'Dani'].map((n, i) => res('e3', n, i + 1))]);
+    expect(table(r).slice(0, 2)).toEqual([[1, 'Ana', 1052], [2, 'Bea', 908]]);
+  });
+  it('cuenta también a los que no salieron y a los que no suman en la liga', () => {
+    const rs = [res('e1', 'Ana', 1), res('e1', 'Bea', 2), { ...res('e1', 'Cai', null), out: 'dns' as const }];
+    expect(table(season(small, ev, rs))).toEqual([[1, 'Ana', 65], [2, 'Bea', 52]]);
+    expect(table(season(small, ev, rs, new Set(['Ana'])))).toEqual([[1, 'Ana', 65]]);
+  });
+  it('se escribe con una línea por tamaño', () => {
+    expect(parseSmall('2: 52, 48\n\n1: 48')).toEqual({ 1: [48], 2: [52, 48] });
+    expect(formatSmall({ 2: [52, 48], 1: [48] })).toBe('1: 48\n2: 52, 48');
+    expect(() => parseSmall('52, 48')).toThrow('número de riders');
+    expect(() => parseSmall('1: 48\n1: 50')).toThrow('dos líneas');
+  });
 });

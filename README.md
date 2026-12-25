@@ -40,7 +40,7 @@ Roles: **director** (dueño o invitado como director: configura todo), **juez pr
 
 - `npm test`: tests de la lógica de puntuación.
 - `npm run typecheck` y `npm run build`: comprobaciones de tipos y compilación.
-- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después las migraciones, `supabase/tests/01_rls_checks.sql` y `supabase/tests/02_resultado_correcto.sql`. `03_dia_del_evento.sql`, `04_inscripciones.sql`, `05_temporada.sql` y `06_ligas.sql` van después de 01, cada una en otra base, porque 02 borra el evento.
+- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después las migraciones, `supabase/tests/01_rls_checks.sql` y `supabase/tests/02_resultado_correcto.sql`. `03_dia_del_evento.sql`, `04_inscripciones.sql`, `05_temporada.sql`, `06_ligas.sql` y `07_traslado.sql` van después de 01, cada una en otra base, porque 02 borra el evento.
 
 ## Pendiente (siguientes pasos)
 

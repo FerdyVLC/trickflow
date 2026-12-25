@@ -1,5 +1,5 @@
 import {
-  ScoreIndex, athleteTotal, rankSubset, categoryResult, currentStandings, cutLine, heatRanking, rideLabels, roundRanking, formatCode, type Format, type HeatRef, type Need, type Outs, type OutStatus, type Rules,
+  ScoreIndex, athleteTotal, rankSubset, categoryResult, currentStandings, cutLine, heatRanking, rideLabels, roundRanking, formatCode, type Format, type HeatRef, type Need, type Outs, type OutStatus, type ResultRow, type Rules,
 } from './scoring';
 import { cleanPlan, computePlan, timeOn, type Block, type PlanItem, type PlanRound } from './schedule';
 import { regState } from './registration';
@@ -71,12 +71,26 @@ export class EventView {
   roundRanking(catId: string, roundIdx: number) { return roundRanking(this.rules, fmtOf(this.category(catId)!), this.idx, this.heatRefs(catId), roundIdx); }
   result(catId: string) { return categoryResult(this.rules, fmtOf(this.category(catId)!), this.idx, this.heatRefs(catId)); }
   /** Clasificación ahora mismo, de toda la categoría o de una subcategoría. finalPosition 0 = sin puesto. */
-  standing(catId: string, division?: string | null) {
+  standing(catId: string, division?: string | null): ResultRow[] {
     const only = (a: string) => division === undefined || this.division(a) === division;
+    if (this.imported) return this.importedResult(catId).filter(r => only(r.athleteId));
     if (this.finished(catId)) return rankSubset(this.result(catId).filter(r => only(r.athleteId))).map(r => (r.hasScores ? r : { ...r, finalPosition: 0 }));
     return currentStandings(this.rules, fmtOf(this.category(catId)!), this.idx, this.heatRefs(catId), only);
   }
+  /** Trasladado de otra aplicación: no tiene series y su resultado es el que se publicó allí. */
+  get imported() { return this.b.event.imported; }
+  /** Notas de un rider en un evento trasladado. */
+  attempts(ath: string) { return this.b.imported?.find(r => r.athlete_id === ath)?.detail ?? []; }
+  private importedResult(catId: string): ResultRow[] {
+    return (this.b.imported ?? []).filter(r => r.category_id === catId)
+      .sort((a, c) => (a.position ?? 1e9) - (c.position ?? 1e9) || this.athleteName(a.athlete_id).localeCompare(this.athleteName(c.athlete_id), 'es'))
+      .map(r => ({
+        athleteId: r.athlete_id, rides: [], total: Number(r.total ?? 0), counted: new Set<number>(), countedRuns: [], countedTricks: [], hasScores: r.position != null, out: r.out,
+        position: r.position ?? 0, tied: r.tied, need: null, heatId: '', roundPosition: r.position ?? 0, roundIdx: this.rounds(catId).length - 1, finalPosition: r.position ?? 0,
+      }));
+  }
   status(): HeatRow['status'] {
+    if (this.imported) return 'done';
     const hs = this.b.heats;
     if (hs.some(h => h.status === 'live')) return 'live';
     if (hs.length && hs.every(h => h.status === 'done')) return 'done';
@@ -84,6 +98,7 @@ export class EventView {
   }
   /** Terminada: la última ronda está generada y no queda ninguna serie por acabar. */
   finished(catId: string) {
+    if (this.imported) return true;
     const hs = this.heats(catId), last = this.rounds(catId).length - 1;
     return hs.some(h => this.roundIdx(h) === last) && hs.every(h => h.status === 'done');
   }

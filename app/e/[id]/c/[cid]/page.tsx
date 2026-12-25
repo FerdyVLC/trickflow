@@ -19,11 +19,12 @@ const TABS: [Tab, string][] = [['sorteo', 'Sorteo'], ['riders', 'Riders'], ['ron
 function CategoryPage() {
   const { id, cid } = useParams<{ id: string; cid: string }>();
   const params = useSearchParams();
-  const [tab, setTab] = useState<Tab>((params.get('tab') as Tab) || 'sorteo');
+  const [picked, setTab] = useState<Tab | null>(params.get('tab') as Tab | null);
   const strip = useRef<HTMLDivElement>(null);
   const { user } = useSession();
   const { view: v, error } = useEvent(id);
   const loaded = !!v;
+  const tab: Tab = picked ?? (v?.imported ? 'resultado' : 'sorteo');
   // Deja a la vista la pestaña elegida cuando no caben todas
   useEffect(() => {
     const s = strip.current, on = s?.querySelector<HTMLElement>('.on');
@@ -33,10 +34,10 @@ function CategoryPage() {
   const c = v.category(cid);
   if (!c) return <Loading error="Categoría no encontrada" />;
   const isDir = v.roleOf(user?.id) === 'director';
-  const tabs = TABS.filter(([k]) => isDir || k !== 'formato');
+  const tabs = TABS.filter(([k]) => (v.imported ? k === 'riders' || k === 'resultado' : isDir || k !== 'formato'));
   return (
     <>
-      <Header title={c.name} bar={v.b.event.name} sub={`${PRESETS[c.preset]?.name} · ${v.formatText(c.id)}`} back={`/e/${id}/categorias`} />
+      <Header title={c.name} bar={v.b.event.name} sub={v.imported ? 'Competición trasladada' : `${PRESETS[c.preset]?.name} · ${v.formatText(c.id)}`} back={`/e/${id}/categorias`} />
       <main className="wrap">
         <div className="subtabs" ref={strip}>{tabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
         {tab === 'sorteo' && <Draw v={v} c={c} isDir={isDir} />}
@@ -55,6 +56,7 @@ function Draw({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean })
   const [chosen, setChosen] = useState<string[]>([]);
   const hs = v.heats(c.id), rounds = v.rounds(c.id), aths = v.athletes(c.id);
   const id = v.b.event.id;
+  if (v.imported) return <div className="empty card"><Icon n="trophy" /><h3>Sin series</h3>Esta competición se trasladó de otra aplicación con su resultado. Está en la pestaña Resultado.</div>;
   if (!hs.length) return (
     <div className="empty card"><Icon n="list" /><h3>Sin sorteo</h3>
       {aths.length ? `${aths.length} riders apuntados. Se reparten en series de hasta ${rounds[0]?.heat_size} para la ${rounds[0]?.name}.` : 'Primero apunta riders en la pestaña Riders.'}
@@ -120,7 +122,7 @@ function Riders({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean 
   const [del, setDel] = useState<string | null>(null);
   const [ed, setEd] = useState<{ id: string; name: string; club: string; division: string; entry_round: number } | null>(null);
   const as = v.athletes(c.id);
-  const locked = v.heats(c.id).length > 0;
+  const locked = !!v.imported || v.heats(c.id).length > 0;
   const rounds = v.rounds(c.id);
   const known = v.divisions(c.id).filter((d): d is string => !!d);
   async function addOne(e?: React.FormEvent) {
@@ -140,7 +142,7 @@ function Riders({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean 
   return (
     <>
       <datalist id="divs">{known.map(d => <option key={d} value={d} />)}</datalist>
-      {isDir && <form className="card" onSubmit={addOne}>
+      {isDir && !v.imported && <form className="card" onSubmit={addOne}>
         <label className="f" htmlFor="an">Añadir rider</label>
         <div className="cols wide">
           <input id="an" type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Nombre y apellidos" />
@@ -155,7 +157,7 @@ function Riders({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean 
           <button type="button" className="btn ghost full" style={{ marginTop: 8 }} onClick={addBulk}>Añadir lista</button>
         </details>
       </form>}
-      {isDir && locked && <div className="note">El sorteo ya está hecho. Para que un rider nuevo compita, abre su serie, pulsa «Cambiar riders» y añádelo.</div>}
+      {isDir && locked && !v.imported && <div className="note">El sorteo ya está hecho. Para que un rider nuevo compita, abre su serie, pulsa «Cambiar riders» y añádelo.</div>}
       <div className="sec"><h3>{as.length} riders</h3>{isDir && as.length > 1 && !locked && <button className="btn ghost sm" onClick={() => run(() => reorderAthletes(as.map(a => [Math.random(), a.id] as const).sort((x, y) => x[0] - y[0]).map(x => x[1])))}>Mezclar orden</button>}</div>
       {isDir && !locked && as.length > 1 && <p className="sub">Los primeros de la lista son los cabezas de serie: el sorteo los reparte entre las series y salen los últimos.</p>}
       <div className="group">{as.map((a, i) => ed?.id === a.id ? (
@@ -175,7 +177,7 @@ function Riders({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean 
           {isDir && <><button className="lnk" aria-label={`Editar ${a.name}`} onClick={() => setEd({ id: a.id, name: a.name, club: a.club ?? '', division: a.division ?? '', entry_round: Math.min(a.entry_round ?? 0, rounds.length - 1) })}>Editar</button>
             <button className="x" aria-label={`Quitar ${a.name}`} onClick={() => setDel(a.id)}><Icon n="close" /></button></>}</div>
       ))}</div>
-      {del && <Confirm title={`¿Quitar a ${v.athleteName(del)}?`} text="Se borran también sus notas." ok="Quitar" onNo={() => setDel(null)} onYes={() => { const x = del; setDel(null); run(() => removeAthlete(x)); }} />}
+      {del && <Confirm title={`¿Quitar a ${v.athleteName(del)}?`} text={v.imported ? 'Se borra también su resultado, que no se puede volver a calcular.' : 'Se borran también sus notas.'} ok="Quitar" onNo={() => setDel(null)} onYes={() => { const x = del; setDel(null); run(() => removeAthlete(x)); }} />}
     </>
   );
 }

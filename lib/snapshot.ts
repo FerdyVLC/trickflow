@@ -2,10 +2,10 @@
 // privados, las inscripciones y las notas sin aprobar).
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
-import { loadRows, type Key } from './load';
+import { loadImported, loadRows, type Key } from './load';
 import type { EventBundle, EventRow, MemberRow, ScoreDbRow } from './types';
 
-const EVENT = 'id,name,discipline,starts_on,start_time,place,max_score,drop_high_low,require_approval,hide_names,changeover_min,panel_size,published,schedule,tracks,reg_open,reg_opens_at,reg_closes_at,results_at';
+const EVENT = 'id,name,discipline,starts_on,start_time,place,max_score,drop_high_low,require_approval,hide_names,changeover_min,panel_size,published,schedule,tracks,reg_open,reg_opens_at,reg_closes_at,results_at,imported';
 const COLUMNS: Record<Key, string> = {
   members: 'event_id,user_id,role,display_name',
   categories: 'id,event_id,name,position,preset,runs,tricks,count_runs,count_tricks,heat_minutes,max_run,max_trick,run_seconds',
@@ -46,7 +46,7 @@ export async function loadSnapshot(id: string): Promise<EventBundle | null> {
   const event = await publicEvent(id, EVENT);
   if (!event) return null;
   const sb = anon(), keys = Object.keys(COLUMNS) as Key[];
-  const rows = await Promise.all(keys.map(k => loadRows(sb, k, id, COLUMNS[k])));
-  const b = { event, ...Object.fromEntries(keys.map((k, i) => [k, rows[i]])) } as unknown as EventBundle;
+  const [imported, ...rows] = await Promise.all([loadImported(sb, event), ...keys.map(k => loadRows(sb, k, id, COLUMNS[k]))]);
+  const b = { event, imported, ...Object.fromEntries(keys.map((k, i) => [k, rows[i]])) } as unknown as EventBundle;
   return { ...b, ...hideJudges(b.members, b.scores) };
 }

@@ -53,6 +53,7 @@ function Publish({ v }: { v: EventView }) {
   const [ask, setAsk] = useState(false);
   const load = useCallback(() => (ev.results_at ? loadResults([ev.id]).then(setSaved, () => setSaved(null)) : setSaved([])), [ev.id, ev.results_at]);
   useEffect(() => { load(); }, [load]);
+  if (v.imported) return <><div className="sec"><h2>Resultados oficiales</h2><span className="st done">Publicados</span></div><div className="card"><p>Vienen de otra aplicación tal como se publicaron. Cuentan para las ligas y salen en la ficha de cada rider, y no se vuelven a calcular.</p></div></>;
   if (!v.b.heats.length) return null;
   const rows = v.official(), left = v.categories().filter(c => !v.finished(c.id));
   const sign = (l: Pick<ResultDbRow, 'athlete_id' | 'label' | 'position' | 'total' | 'out' | 'tied'>[]) => JSON.stringify(l.map(r => [r.athlete_id, r.label, r.position, Number(r.total).toFixed(2), r.out, r.tied]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
@@ -97,7 +98,7 @@ function Cats({ v }: { v: EventView }) {
     {!cats.length && <div className="empty card">Sin categorías.</div>}
     <div className="group">{cats.map((c, i) => (
       <div key={c.id} className="item">
-        <Link className="tx" href={`/e/${id}/c/${c.id}`} style={{ textDecoration: 'none' }}><b>{c.name}</b><span className="sub">{v.athletes(c.id).length} riders · {v.formatText(c.id)}</span></Link>
+        <Link className="tx" href={`/e/${id}/c/${c.id}`} style={{ textDecoration: 'none' }}><b>{c.name}</b><span className="sub">{v.athletes(c.id).length} riders{!v.imported && ` · ${v.formatText(c.id)}`}</span></Link>
         <span className="row" style={{ gap: 0 }}><button className="x" aria-label={`Subir ${c.name}`} disabled={!i} onClick={() => move(i, -1)}><Icon n="up" /></button><button className="x" aria-label={`Bajar ${c.name}`} disabled={i === cats.length - 1} onClick={() => move(i, 1)}><Icon n="down" /></button></span>
       </div>
     ))}</div>
