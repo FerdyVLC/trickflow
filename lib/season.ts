@@ -9,6 +9,26 @@ export const DEFAULT_POINTS = [
 
 /** Clave para comparar nombres de categorías y clubes sin acentos, mayúsculas ni signos. */
 export const nameKey = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** Sitio de una categoría en el orden de la casa: U10, U14, U18 (femenina y masculino), las que no se conocen, Master, Absoluta Femenina, Quad y Absoluta Masculino. */
+const UNKNOWN = 1e5;
+export function categoryRank(name: string): number {
+  const k = nameKey(name), age = /\b(?:u|sub) ?(\d{1,2})\b/.exec(k), fem = /\bfem/.test(k);
+  if (age) return Number(age[1]) * 10 + (fem ? 0 : /\bmasc/.test(k) ? 2 : 1);
+  if (/\bmaster/.test(k)) return UNKNOWN + (fem ? 1 : 2);
+  if (/\bquad/.test(k)) return UNKNOWN + 4;
+  if (/\babsolut/.test(k)) return UNKNOWN + (fem ? 3 : 5);
+  return UNKNOWN;
+}
+export const byCategory = (a: string, b: string) => categoryRank(a) - categoryRank(b);
+
+/** Coloca una categoría en su sitio sin mover las demás. Si su nombre no se conoce, se queda donde está. */
+export function placeCategory(cats: { id: string; name: string }[], id: string): string[] {
+  const ids = cats.map(c => c.id), r = categoryRank(cats.find(c => c.id === id)!.name);
+  if (r === UNKNOWN) return ids;
+  const rest = cats.filter(c => c.id !== id), at = rest.findIndex(c => categoryRank(c.name) > r);
+  return rest.map(c => c.id).toSpliced(at < 0 ? rest.length : at, 0, id);
+}
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
 export interface SeasonEvent { id: string; weight: number }
@@ -37,12 +57,11 @@ function rank<T extends { total: number; position: number; tied: boolean; name: 
   return rows;
 }
 
-/** only: riders que suman; null = todos los que compiten. */
-export function season(rules: Rules, events: SeasonEvent[], results: ResultDbRow[], only: Set<string> | null = null): { categories: SeasonCategory[]; clubs: ClubRow[] } {
+export function season(rules: Rules, events: SeasonEvent[], results: ResultDbRow[]): { categories: SeasonCategory[]; clubs: ClubRow[] } {
   const order = new Map(events.map((e, i) => [e.id, i])), weight = new Map(events.map(e => [e.id, Number(e.weight)]));
   const cats = new Map<string, { label: string; riders: Map<string, SeasonRow> }>();
   const clubOf = new Map<string, string | null>(); // club con el que compitió en cada resultado
-  // Cuántos había en cada categoría, también los que no salieron o no suman en la liga
+  // Cuántos había en cada categoría, también los que no salieron
   const size = new Map<string, number>(), group = (r: ResultDbRow) => `${r.event_id}|${r.category_id}|${nameKey(r.label)}`;
   for (const r of results) size.set(group(r), (size.get(group(r)) ?? 0) + 1);
   for (const r of [...results].sort((a, b) => (order.get(a.event_id) ?? 0) - (order.get(b.event_id) ?? 0))) {
@@ -50,7 +69,6 @@ export function season(rules: Rules, events: SeasonEvent[], results: ResultDbRow
     const label = targetLabel(rules.category_map, r.label);
     if (label == null) continue;
     const key = nameKey(label), id = r.athlete.rider_id ?? r.athlete_id;
-    if (only && !only.has(id)) continue;
     if (!cats.has(key)) cats.set(key, { label, riders: new Map() });
     const riders = cats.get(key)!.riders;
     const row = riders.get(id) ?? { id, name: '', club: null, total: 0, position: 0, tied: false, results: [] };
@@ -72,7 +90,7 @@ export function season(rules: Rules, events: SeasonEvent[], results: ResultDbRow
       r.total = round2(best.filter(x => x.counts).reduce((s, x) => s + x.points, 0));
     }
     return { key, label, rows: rank(rows) };
-  }).sort((a, b) => a.label.localeCompare(b.label, 'es', { numeric: true }));
+  }).sort((a, b) => byCategory(a.label, b.label) || a.label.localeCompare(b.label, 'es', { numeric: true }));
 
   // Clubes: suman los puntos de sus riders en cada evento y categoría, o solo los mejores
   const clubs = new Map<string, ClubRow & { ids: Set<string> }>(), teams = new Map<string, { club: string; id: string; points: number }[]>();

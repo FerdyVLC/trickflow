@@ -17,7 +17,7 @@ let last: Data | null = null;
 /** Quién va primero en cada categoría de una liga, con los resultados oficiales. */
 async function loadLeague(c: CircuitRow): Promise<League> {
   const d = await loadCircuit(c.id), events = d.events.filter(e => e.event);
-  const s = season(c, events.map(e => ({ id: e.event_id, weight: e.weight })), d.results, c.members_only ? new Set(d.roster.map(r => r.rider_id)) : null);
+  const s = season(c, events.map(e => ({ id: e.event_id, weight: e.weight })), d.results);
   return { circuit: c, total: events.length, done: events.filter(e => e.event!.results_at).length,
     leaders: s.categories.filter(x => x.rows.length).map(x => ({ key: x.key, label: x.label, name: x.rows[0].name, tied: x.rows[0].tied, points: x.rows[0].total })) };
 }
@@ -122,7 +122,7 @@ function Leaders({ l, more }: { l: League; more: boolean }) {
     <div className="sec"><h2>Líderes de la liga</h2>{more && <Link className="lnk" href="/rankings">Ver ligas</Link>}</div>
     <div className="group">
       <Link className="item" href={`/t/${l.circuit.id}`}><span className="av"><Icon n="trophy" /></span><span className="tx"><b>{l.circuit.name}</b><span className="sub">{l.total ? `${l.done} de ${l.total} eventos con resultado oficial` : 'Aún no tiene eventos'}</span></span><Icon n="next" /></Link>
-      {l.leaders.map(x => <Link key={x.key} className="lead" href={`/t/${l.circuit.id}?cat=${encodeURIComponent(x.key)}`}><span><small>{x.label}</small><b>{x.name}</b>{x.tied && <span className="tie">Empate</span>}</span><span className="tot">{x.points.toLocaleString('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' })}</span></Link>)}
+      {l.leaders.map(x => <Link key={x.key} className="ldr" href={`/t/${l.circuit.id}?cat=${encodeURIComponent(x.key)}`}><span><small>{x.label}</small><b>{x.name}</b>{x.tied && <span className="tie">Empate</span>}</span><span className="tot">{x.points.toLocaleString('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' })}</span></Link>)}
     </div>
   </section>;
 }

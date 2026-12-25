@@ -3,6 +3,7 @@ import {
 } from './scoring';
 import { cleanPlan, computePlan, timeOn, type Block, type PlanItem, type PlanRound } from './schedule';
 import { regState } from './registration';
+import { byCategory } from './season';
 import type { CategoryRow, EventBundle, HeatRow, ResultDbRow, Role, RoundRow } from './types';
 
 /** Fila del resultado oficial, tal como se publica. */
@@ -76,6 +77,11 @@ export class EventView {
     if (this.imported) return this.importedResult(catId).filter(r => only(r.athleteId));
     if (this.finished(catId)) return rankSubset(this.result(catId).filter(r => only(r.athleteId))).map(r => (r.hasScores ? r : { ...r, finalPosition: 0 }));
     return currentStandings(this.rules, fmtOf(this.category(catId)!), this.idx, this.heatRefs(catId), only);
+  }
+  /** Los tres primeros puestos, con todos los empatados. Quien no tiene puesto no sale. */
+  podium(catId: string): ResultRow[] {
+    const st = this.standing(catId);
+    return st.some(r => r.hasScores) ? st.filter(r => !r.out && r.finalPosition > 0 && r.finalPosition <= 3) : [];
   }
   /** Trasladado de otra aplicación: no tiene series y su resultado es el que se publicó allí. */
   get imported() { return this.b.event.imported; }
@@ -170,10 +176,10 @@ export class EventView {
     return new Date(timeOn({ startsOn: this.b.event.starts_on, startTime: null, changeover: 0 }, day, '12:00')).toLocaleDateString('es-ES', short ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long' });
   }
   division(ath: string) { return this.athlete(ath)?.division || null; }
-  /** Subcategorías de la categoría, en orden de inscripción. Vacío si nadie tiene; null agrupa a los que quedan sin ella. */
+  /** Subcategorías de la categoría, en el orden de la casa y, si no se conocen, en el de inscripción. Vacío si nadie tiene; null agrupa a los que quedan sin ella. */
   divisions(catId: string): (string | null)[] {
     const all = [...new Set(this.athletes(catId).map(a => a.division || null))];
-    return all.some(Boolean) ? all.sort((a, b) => Number(a === null) - Number(b === null)) : [];
+    return all.some(Boolean) ? all.sort((a, b) => Number(a === null) - Number(b === null) || byCategory(a ?? '', b ?? '')) : [];
   }
   /** Turno que toca: el siguiente al que está en pista o, si no hay nadie, el primero sin notas. Salen todos en un ride antes de pasar al siguiente. */
   nextTurn(h: HeatRow): { a: string; r: number } | null {

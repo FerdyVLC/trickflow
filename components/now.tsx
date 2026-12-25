@@ -7,7 +7,7 @@ import { formatCode } from '@/lib/scoring';
 import { OnTrack } from './clock';
 import { CronoRow } from './crono';
 import { Icon } from './icons';
-import { Badge, EventHero, HeatRows, Tie, Timer, Total } from './ui';
+import { Badge, EventHero, HeatRows, Timer, Total } from './ui';
 
 /** Cómo va el evento ahora: series en directo, las siguientes y los primeros de cada categoría. pub es la versión del público. */
 export function Now({ v, pub }: { v: EventView; pub?: boolean }) {
@@ -16,6 +16,9 @@ export function Now({ v, pub }: { v: EventView; pub?: boolean }) {
   const live = sch.filter(x => x.heat.status === 'live');
   const next = sch.filter(x => x.heat.status === 'scheduled').slice(0, 4);
   const cats = v.categories();
+  const tops = cats.map(c => ({ c, top: v.podium(c.id) })), over = v.status() === 'done';
+  // Lo que ocupa el nombre más largo, con sitio para la nota resaltada de los empates
+  const longest = Math.max(12, ...tops.flatMap(x => x.top.map(r => v.athleteName(r.athleteId).length + (r.tied ? 3 : 0))));
   const ev = v.b.event, reg = regState(ev);
   return (
     <>
@@ -40,16 +43,16 @@ export function Now({ v, pub }: { v: EventView; pub?: boolean }) {
         <div className="sec"><h2>Próximas series</h2><Link className="lnk" href={to.schedule}>{pub ? 'Ver horario' : 'Ver cronograma'}</Link></div>
         {next.length ? <div className="group">{next.map(x => <CronoRow key={x.heat.id} v={v} pub={pub} item={x} />)}</div> : <div className="sub">No quedan series programadas.</div>}</>}
         <div className="sec"><h2>Categorías</h2></div>
-        <div className="grid2">{cats.map(c => {
-          const res = v.standing(c.id).slice(0, 3);
-          const hs = v.heats(c.id);
+        <div className="pods" style={{ '--n': longest } as React.CSSProperties}>{tops.map(({ c, top }) => {
+          const hs = v.heats(c.id), n = v.athletes(c.id).length;
           const done = !!v.imported || hs.length > 0 && hs.every(h => h.status === 'done') && hs.some(h => v.roundIdx(h) === v.rounds(c.id).length - 1);
+          const riders = `${n} ${n === 1 ? 'rider' : 'riders'}`;
           return (
-            <Link key={c.id} className="heat" href={to.category(c.id)}>
-              <div className="hh"><b>{c.name}</b><Badge status={done ? 'done' : hs.some(h => h.status === 'live') ? 'live' : 'scheduled'} text={done ? 'Resultados' : undefined} /></div>
-              {res.length && res[0].hasScores ? res.map(r => (
-                <div key={r.athleteId} className={`hr${r.finalPosition === 1 ? ' lead' : ''}`}><span className="p">{r.finalPosition || '–'}</span><span>{v.athleteName(r.athleteId)}{r.tied && <Tie />}</span><span className="t"><Total r={r} /></span></div>
-              )) : <div className="sub">{v.athletes(c.id).length} riders · {v.rounds(c.id).map(r => r.name).join(' → ')}</div>}
+            <Link key={c.id} className="heat pod" href={to.category(c.id)}>
+              <div className="hh"><b>{c.name}</b>{over ? <span className="sub">{riders}<Icon n="next" /></span> : <Badge status={done ? 'done' : hs.some(h => h.status === 'live') ? 'live' : 'scheduled'} text={done ? 'Resultados' : undefined} />}</div>
+              {top.length ? top.map(r => (
+                <div key={r.athleteId} className={`pr p${r.finalPosition}`}><span className="p">{r.finalPosition}</span><span className="nm">{v.athleteName(r.athleteId)}</span><span className="t"><Total r={r} /></span></div>
+              )) : <div className="sub">{v.imported ? 'Nadie obtuvo puesto.' : `${riders} · ${v.rounds(c.id).map(r => r.name).join(' → ')}`}</div>}
             </Link>
           );
         })}</div>
