@@ -9,51 +9,36 @@ import { createCategory, deleteEvent, invite, loadLeaguesOf, loadResults, moveCa
 import { Confirm, EventHeader, EventTabs, Loading, initials, run } from '@/components/ui';
 import { OfficialSetup } from '@/components/official';
 import { ShareSheet } from '@/components/share';
-import { Icon, type IconName } from '@/components/icons';
+import { Icon } from '@/components/icons';
 import type { ResultDbRow, Role } from '@/lib/types';
 
 const ROLE_LABEL: Record<Role, string> = { judge: 'Juez del panel', head_judge: 'Juez principal', director: 'Director' };
 
-type Section = 'categorias' | 'jueces' | 'oficial' | 'ligas' | 'datos';
-/** Pestaña de cada apartado. Ranking oficial y ligas comparten una. */
-const TAB_OF: Record<Section, string> = { categorias: 'categorias', jueces: 'jueces', oficial: 'ranking', ligas: 'ranking', datos: 'datos' };
-const TABS: [string, string][] = [['', 'General'], ['categorias', 'Categorías'], ['jueces', 'Jueces'], ['ranking', 'Ranking'], ['datos', 'Datos']];
+type Tab = '' | 'categorias' | 'jueces' | 'ranking' | 'datos';
+const TABS: [Tab, string][] = [['', 'General'], ['categorias', 'Categorías'], ['jueces', 'Jueces'], ['ranking', 'Ranking'], ['datos', 'Datos']];
 
 export default function Admin() {
   const { id } = useParams<{ id: string }>();
   const { user, ready } = useSession();
   const { view: v, error, reload } = useEvent(id);
   const [share, setShare] = useState(false);
-  // El apartado abierto va en la dirección para volver a él al salir de una categoría
-  const params = useSearchParams(), open = params.get('tab') ?? '', folds = params.get('vista') === 'desplegables';
-  const go = (tab: string, asFolds = folds) => {
-    const q = new URLSearchParams({ ...(tab && { tab }), ...(asFolds && { vista: 'desplegables' }) }).toString();
-    window.history.replaceState(null, '', `/e/${id}/gestion${q && `?${q}`}`);
-  };
+  // La pestaña va en la dirección para volver a ella al salir de una categoría
+  const asked = useSearchParams().get('tab'), tab: Tab = TABS.find(([k]) => k === asked)?.[0] ?? '';
+  const go = (k: Tab) => { window.history.replaceState(null, '', `/e/${id}/gestion${k && `?tab=${k}`}`); window.scrollTo(0, 0); };
   const strip = useRef<HTMLDivElement>(null), loaded = !!v && ready;
   useEffect(() => {
     const s = strip.current, on = s?.querySelector<HTMLElement>('.on');
     if (s && on) s.scrollLeft = on.offsetLeft - (s.clientWidth - on.offsetWidth) / 2;
-  }, [open, folds, loaded]);
+  }, [tab, loaded]);
   if (!v || !ready) return <Loading error={error} />;
   const isDir = v.roleOf(user?.id) === 'director';
-  const ev = v.b.event, mine = ev.owner_id === user?.id, cats = v.categories().length;
-  const day = ev.starts_on && new Date(ev.starts_on + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
-  const sections: { k: Section; name: string; sub: string; icon: IconName; body: React.ReactNode }[] = !isDir ? [] : [
-    { k: 'datos', name: 'Datos del evento', sub: [day, ev.place, ev.published ? 'Público' : 'No público'].filter(Boolean).join(' · '), icon: 'calendar', body: <Settings v={v} /> },
-    { k: 'categorias', name: 'Categorías', sub: cats ? `${cats} ${cats === 1 ? 'categoría' : 'categorías'} · ${v.b.athletes.length} riders` : 'Sin categorías', icon: 'list', body: <Cats v={v} /> },
-    { k: 'jueces', name: 'Jueces y equipo', sub: `${v.panel.length} en el panel`, icon: 'riders', body: <Team v={v} /> },
-    { k: 'oficial', name: 'Ranking oficial', sub: ev.two_rankings ? 'Activado: dos rankings' : 'Desactivado', icon: 'check', body: <OfficialSetup what="competición" on={ev.two_rankings} setOn={x => updateEvent(id, { two_rankings: x })} eventIds={[id]} mine={mine} onChange={reload} /> },
-    ...(mine ? [{ k: 'ligas' as const, name: 'Ligas', sub: 'En qué ligas suma esta competición', icon: 'trophy' as const, body: <Leagues eventId={id} userId={user!.id} /> }] : []),
-  ];
-  const tab = TABS.some(([k]) => k === open) ? open : TAB_OF[open as Section] ?? '';
+  const mine = v.b.event.owner_id === user?.id;
   return (
     <>
       <EventHeader v={v} title="Gestión" />
       <main className="wrap">
-        {isDir && <div className="seg" role="group" aria-label="Vista de prueba">{[false, true].map(x => <button key={String(x)} className={folds === x ? 'on' : ''} aria-pressed={folds === x} onClick={() => go('', x)}>{x ? 'Desplegables' : 'Pestañas'}</button>)}</div>}
-        {isDir && !folds && <div className="subtabs" ref={strip}>{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => { go(k); window.scrollTo(0, 0); }}>{n}</button>)}</div>}
-        <div hidden={isDir && !folds && tab !== ''}>
+        {isDir && <div className="subtabs" ref={strip}>{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => go(k)}>{n}</button>)}</div>}
+        <div hidden={isDir && tab !== ''}>
         <div className="group">
           <button className="item" onClick={() => setShare(true)}><span className="av"><Icon n="share" /></span><span className="tx"><b>Enlace para el público</b><span className="sub">{v.b.event.published ? 'Código QR y enlace para ver el directo sin registrarse' : 'El evento no es público'}</span></span><Icon n="next" /></button>
           {isDir && <Link className="item" href={`/e/${id}/inscripciones`}><span className="av"><Icon n="user" /></span><span className="tx"><b>Inscripciones</b><span className="sub">{{ off: 'Cerradas', soon: 'Se abren pronto', open: 'Abiertas', closed: 'Plazo terminado' }[regState(v.b.event)]}</span></span><Icon n="next" /></Link>}
@@ -64,15 +49,16 @@ export default function Admin() {
         </div>
         {!isDir ? <div className="note" style={{ marginTop: 20 }}>Solo el director del evento puede cambiar la configuración.{!user && <> <Link href={`/login?next=/e/${id}/gestion`}>Entrar</Link></>}</div> : <Publish v={v} />}
         </div>
-        {/* Los apartados cerrados siguen montados para no perder lo que se esté escribiendo */}
-        {isDir && !folds && sections.map(s => <section key={s.k} className="ts" hidden={TAB_OF[s.k] !== tab}>{s.body}</section>)}
-        {isDir && folds && <><div className="sec"><h2>Configuración</h2></div>
-          <div className="group">{sections.map(s => { const on = open === s.k; return (
-            <section key={s.k} className="fold">
-              <button className="item" aria-expanded={on} aria-controls={`f-${s.k}`} onClick={() => go(on ? '' : s.k)}><span className="av"><Icon n={s.icon} /></span><span className="tx"><b>{s.name}</b><span className="sub">{s.sub}</span></span><Icon n="next" /></button>
-              <div id={`f-${s.k}`} className="fb" hidden={!on}>{s.body}</div>
-            </section>
-          ); })}</div></>}
+        {/* Las pestañas cerradas siguen montadas para no perder lo que se esté escribiendo */}
+        {isDir && <>
+          <section hidden={tab !== 'categorias'}><Cats v={v} /></section>
+          <section hidden={tab !== 'jueces'}><Team v={v} /></section>
+          <section hidden={tab !== 'ranking'}>
+            <OfficialSetup what="competición" on={v.b.event.two_rankings} setOn={x => updateEvent(id, { two_rankings: x })} eventIds={[id]} mine={mine} onChange={reload} />
+            {mine && <Leagues eventId={id} userId={user!.id} />}
+          </section>
+          <section hidden={tab !== 'datos'}><Settings v={v} /></section>
+        </>}
       </main>
       {share && <ShareSheet v={v} onClose={() => setShare(false)} />}
       <EventTabs v={v} active="gestion" />

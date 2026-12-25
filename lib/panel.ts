@@ -35,7 +35,9 @@ export function todos(events: PanelEvent[], riders: { name: string }[], today: s
   }
   for (const e of mine) if (!e.imported && !e.results_at && !e.heats.length && (!e.starts_on || e.starts_on >= today)) {
     const left = [!e.starts_on && 'la fecha', !e.categories && 'las categorías', !e.judges && 'los jueces', !e.riders && regState(e) === 'off' && 'los riders'].filter((x): x is string => !!x);
-    out.push({ key: `s${e.id}`, kind: 'setup', title: left.length ? `Falta añadir ${list(left)}` : 'Falta hacer el sorteo', sub: e.name, href: left.length ? `/e/${e.id}/gestion` : `/e/${e.id}/categorias` });
+    // Abre la pestaña de lo primero que falta
+    const tab = !e.starts_on ? 'datos' : !e.categories ? 'categorias' : !e.judges ? 'jueces' : '';
+    out.push({ key: `s${e.id}`, kind: 'setup', title: left.length ? `Falta añadir ${list(left)}` : 'Falta hacer el sorteo', sub: e.name, href: left.length ? `/e/${e.id}/gestion${tab && `?tab=${tab}`}` : `/e/${e.id}/categorias` });
   }
   const n = repeated(riders).size;
   if (n) out.push({ key: 'dup', kind: 'riders', title: n === 1 ? 'Un nombre repetido en las fichas' : `${n} nombres repetidos en las fichas`, sub: 'Si son la misma persona, une sus fichas', href: '/riders?ver=repetidos' });
