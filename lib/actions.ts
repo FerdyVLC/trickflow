@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 import { PRESETS, heatSizeFor, snakeSeed, tieSolved, type OutStatus, type PresetKey } from './scoring';
 import type { EventView } from './derive';
 import type { PlanItem } from './schedule';
-import type { CategoryRow, HeatRow, Role } from './types';
+import type { CategoryRow, EntryStatus, EventRow, HeatRow, RegistrationRow, RegistrationStatus, Role } from './types';
 
 async function ok<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
   const { data, error } = await p;
@@ -77,7 +77,7 @@ export async function addAthletes(v: EventView, cat: CategoryRow, list: { name: 
   let seed = Math.max(0, ...v.athletes(cat.id).map(a => a.seed));
   await ok(supabase().from('athletes').insert(list.map(a => ({ event_id: cat.event_id, category_id: cat.id, name: a.name, club: a.club || null, division: division || null, seed: ++seed }))));
 }
-export async function updateAthlete(id: string, patch: { name: string; club: string | null; division: string | null }) {
+export async function updateAthlete(id: string, patch: { name: string; club: string | null; division: string | null; entry_round: number }) {
   await ok(supabase().from('athletes').update(patch).eq('id', id));
 }
 export async function removeAthlete(id: string) { await ok(supabase().from('athletes').delete().eq('id', id)); }
@@ -97,9 +97,9 @@ async function createHeats(cat: CategoryRow, roundId: string, heatSize: number, 
 
 export async function drawFirstRound(v: EventView, cat: CategoryRow, random: boolean) {
   const r0 = v.rounds(cat.id)[0];
-  let ids = v.athletes(cat.id).map(a => a.id);
+  let ids = v.entering(cat.id, 0).map(a => a.id);
   if (random) ids = ids.map(x => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-  if (!ids.length) throw new Error('No hay riders.');
+  if (!ids.length) throw new Error('No hay riders que entren en la primera ronda.');
   await createHeats(cat, r0.id, r0.heat_size, ids);
 }
 
@@ -112,9 +112,11 @@ export async function drawNextRound(v: EventView, cat: CategoryRow, chosen: stri
   const cut = v.cutLine(cat.id, cur, rounds[cur].advance || 1);
   const picked = cut.tied.filter(a => chosen.includes(a));
   if (!tieSolved(cut, picked)) throw new Error('Hay un empate en el corte: elige quién pasa o clasifica a todos los empatados.');
-  const q = [...cut.sure, ...picked];
+  // Los cabezas de serie que entran en esta ronda se reparten como los mejores
+  const direct = v.entering(cat.id, next.idx).map(a => a.id);
+  const q = [...direct, ...[...cut.sure, ...picked].filter(a => !direct.includes(a))];
   if (!q.length) throw new Error('No hay clasificados con nota.');
-  await createHeats(cat, next.id, heatSizeFor(next.heat_size, cut.sure.length + cut.places, q.length), q);
+  await createHeats(cat, next.id, heatSizeFor(next.heat_size, direct.length + cut.sure.length + cut.places, q.length), q);
 }
 
 // ===== Cambios con el sorteo hecho =====
@@ -144,6 +146,31 @@ export async function startClock(heatId: string, athleteId: string, ride: number
 }
 export async function setClock(heatId: string, action: 'pause' | 'resume' | 'clear') {
   await ok(supabase().rpc('set_clock', { h: heatId, action }));
+}
+
+// ===== Inscripciones =====
+export interface RegistrationDraft { name: string; club: string; birth: string; email: string; phone: string; guardian: string; consent: boolean; cats: string[]; answers: Record<string, string> }
+/** Devuelve el código privado con el que se consulta o cancela. */
+export async function registerRider(eventId: string, d: RegistrationDraft) { return ok(supabase().rpc('register_rider', { e: eventId, d })) as Promise<string>; }
+export async function registrationStatus(token: string) { return ok(supabase().rpc('registration_status', { t: token })) as Promise<RegistrationStatus | null>; }
+export async function cancelRegistration(token: string, catId: string) { await ok(supabase().rpc('cancel_registration', { t: token, c: catId })); }
+export async function setRegistration(regId: string, catId: string, status: EntryStatus) { await ok(supabase().rpc('set_registration', { reg: regId, c: catId, s: status })); }
+export async function setPaid(regId: string, paid: boolean) { await ok(supabase().from('registrations').update({ paid }).eq('id', regId)); }
+export async function deleteRegistration(regId: string) { await ok(supabase().from('registrations').delete().eq('id', regId)); }
+export async function deleteRegistrations(eventId: string) { await ok(supabase().from('registrations').delete().eq('event_id', eventId)); }
+export async function loadRegistrations(eventId: string): Promise<RegistrationRow[]> {
+  const all: RegistrationRow[] = [];
+  for (;;) {
+    const { data, error, count } = await supabase().from('registrations').select('*, entries:registration_entries(category_id,status,athlete_id,n)', { count: 'exact' })
+      .eq('event_id', eventId).order('created_at').order('id').range(all.length, all.length + 999);
+    if (error) throw new Error(error.message);
+    all.push(...((data ?? []) as RegistrationRow[]));
+    if (!data?.length || all.length >= (count ?? 0)) return all;
+  }
+}
+export async function saveRegistrationRules(eventId: string, patch: Partial<EventRow>, cats: { id: string; min_age: number | null; max_age: number | null; capacity: number | null }[]) {
+  for (const { id, ...rules } of cats) await ok(supabase().from('categories').update(rules).eq('id', id));
+  await updateEvent(eventId, patch);
 }
 
 export async function clearDraw(catId: string) { await ok(supabase().from('heats').delete().eq('category_id', catId)); }

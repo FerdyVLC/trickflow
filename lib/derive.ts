@@ -30,6 +30,11 @@ export class EventView {
   category(id: string) { return this.b.categories.find(c => c.id === id); }
   rounds(catId: string) { return this.b.rounds.filter(r => r.category_id === catId).sort((a, c) => a.idx - c.idx); }
   athletes(catId: string) { return this.b.athletes.filter(a => a.category_id === catId).sort((a, c) => a.seed - c.seed); }
+  /** Riders que entran en una ronda sin venir de la anterior. Si su ronda ya no existe, entran en la última. */
+  entering(catId: string, roundIdx: number) {
+    const last = this.rounds(catId).length - 1;
+    return this.athletes(catId).filter(a => Math.min(a.entry_round ?? 0, last) === roundIdx);
+  }
   athleteName(id: string) { return this.b.athletes.find(a => a.id === id)?.name ?? '—'; }
   athlete(id: string) { return this.b.athletes.find(a => a.id === id); }
   heatAthletes(heatId: string) {
@@ -85,7 +90,7 @@ export class EventView {
     const ev = this.b.event;
     const rounds = new Map(this.b.rounds.map((r): [string, PlanRound] => {
       const prev = this.b.rounds.find(x => x.category_id === r.category_id && x.idx === r.idx - 1);
-      const riders = prev ? prev.advance : this.athletes(r.category_id).length;
+      const riders = (prev?.advance ?? 0) + this.entering(r.category_id, r.idx).length;
       return [r.id, {
         id: r.id, minutes: this.category(r.category_id)?.heat_minutes ?? 10,
         heats: this.b.heats.filter(h => h.round_id === r.id).sort((a, c) => a.number - c.number),

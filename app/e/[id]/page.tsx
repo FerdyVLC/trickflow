@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEvent } from '@/lib/hooks';
+import { regState, when } from '@/lib/registration';
 import { CronoRow } from '@/components/crono';
 import { OnTrack } from '@/components/clock';
 import { formatCode } from '@/lib/scoring';
@@ -16,11 +17,16 @@ export default function Live() {
   const live = sch.filter(x => x.heat.status === 'live');
   const next = sch.filter(x => x.heat.status === 'scheduled').slice(0, 4);
   const cats = v.categories();
+  const ev = v.b.event, reg = regState(ev);
   return (
     <>
       <EventHeader v={v} />
       <main className="wrap">
         <EventHero v={v} />
+        {(reg === 'open' || reg === 'soon') && <div className="card regcta">
+          <div><b>{reg === 'open' ? 'Inscripción abierta' : 'Inscripción próximamente'}</b><div className="sub">{reg === 'open' ? ev.reg_closes_at && `Hasta el ${when(ev.reg_closes_at)}` : `Desde el ${when(ev.reg_opens_at!)}`}</div></div>
+          {reg === 'open' && <Link className="btn y" href={`/e/${id}/inscripcion`}>Apuntarme</Link>}
+        </div>}
         {!cats.length ? (
           <div className="empty card"><Icon n="list" /><h3>El evento está vacío</h3>El director crea las categorías, apunta riders y genera el sorteo en Gestión.</div>
         ) : <>

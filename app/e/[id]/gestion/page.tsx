@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { DISCIPLINES, type EventView } from '@/lib/derive';
+import { regState } from '@/lib/registration';
 import { createCategory, deleteEvent, invite, moveCategories, removeMember, updateEvent } from '@/lib/actions';
 import { Confirm, EventHeader, EventTabs, Loading, initials, run } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -22,6 +23,7 @@ export default function Admin() {
       <EventHeader v={v} title="Gestión" />
       <main className="wrap">
         <div className="group">
+          {isDir && <Link className="item" href={`/e/${id}/inscripciones`}><span className="av"><Icon n="user" /></span><span className="tx"><b>Inscripciones</b><span className="sub">{{ off: 'Cerradas', soon: 'Se abren pronto', open: 'Abiertas', closed: 'Plazo terminado' }[regState(v.b.event)]}</span></span><Icon n="next" /></Link>}
           <Link className="item" href={`/e/${id}/cronograma`}><span className="av"><Icon n="clock" /></span><span className="tx"><b>Cronograma</b><span className="sub">Orden y horas de todas las series</span></span><Icon n="next" /></Link>
           <Link className="item" href={`/e/${id}/juez`}><span className="av"><Icon n="judge" /></span><span className="tx"><b>Panel del juez principal</b><span className="sub">Series, cronómetro, aprobar notas y DNS</span></span><Icon n="next" /></Link>
           <Link className="item" href={`/e/${id}/pizarra`}><span className="av"><Icon n="screen" /></span><span className="tx"><b>Pizarra</b><span className="sub">Para proyectar la serie en directo y el cronómetro</span></span><Icon n="next" /></Link>
