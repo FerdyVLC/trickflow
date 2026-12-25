@@ -154,6 +154,7 @@ summary{list-style:none}summary::-webkit-details-marker{display:none}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--card2);border-radius:14px;padding:4px;margin-bottom:20px}
 .seg button{border:0;background:none;min-height:44px;border-radius:11px;font-weight:600;color:var(--mute)}
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.seg.yn{margin:0;flex:none;grid-auto-columns:48px}
 
 /* Series y clasificaciones */
 .heat{background:var(--card);border-radius:var(--rad);padding:14px 16px;display:block;text-decoration:none;color:inherit;box-shadow:var(--shadow)}

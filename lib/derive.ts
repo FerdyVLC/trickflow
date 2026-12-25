@@ -2,6 +2,7 @@ import {
   ScoreIndex, athleteTotal, rankSubset, categoryResult, currentStandings, cutLine, heatRanking, rideLabels, roundRanking, formatCode, type Format, type HeatRef, type Need, type Outs, type OutStatus, type ResultRow, type Rules,
 } from './scoring';
 import { cleanPlan, computePlan, timeOn, type Block, type PlanItem, type PlanRound } from './schedule';
+import { closeGaps, type Ranking } from './official';
 import { regState } from './registration';
 import { byCategory } from './season';
 import type { CategoryRow, EventBundle, HeatRow, ResultDbRow, Role, RoundRow } from './types';
@@ -82,6 +83,15 @@ export class EventView {
   podium(catId: string): ResultRow[] {
     const st = this.standing(catId);
     return st.some(r => r.hasScores) ? st.filter(r => !r.out && r.finalPosition > 0 && r.finalPosition <= 3) : [];
+  }
+  /** Rankings que tiene el evento. El oficial solo cuenta a los riders con DNI español. */
+  get rankings(): Ranking[] { return this.b.event.two_rankings ? ['competicion', 'oficial'] : ['competicion']; }
+  /** Clasificación de uno de los rankings. En el oficial, los demás no ocupan puesto. */
+  ranking(which: Ranking, catId: string, division?: string | null): ResultRow[] {
+    const rows = this.standing(catId, division);
+    if (which === 'competicion') return rows;
+    const ids = new Set(this.b.official);
+    return closeGaps(rows.filter(r => ids.has(r.athleteId)), r => r.finalPosition).map(x => ({ ...x.row, finalPosition: x.position, tied: x.tied }));
   }
   /** Trasladado de otra aplicación: no tiene series y su resultado es el que se publicó allí. */
   get imported() { return this.b.event.imported; }

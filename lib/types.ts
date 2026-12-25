@@ -15,6 +15,8 @@ export interface EventRow {
   results_at: string | null;
   /** Viene de otra aplicación, sin series: cómo se puntuó allí. null = creado aquí. */
   imported: string | null;
+  /** Campeonato oficial: además del ranking de la competición hay otro solo con riders con DNI español. */
+  two_rankings: boolean;
 }
 /** Pregunta propia del formulario de inscripción. */
 export interface RegField { id: string; label: string; required: boolean }
@@ -48,7 +50,9 @@ export interface ScoreDbRow { heat_id: string; athlete_id: string; ride: number;
 export interface RideStatusDbRow { heat_id: string; athlete_id: string; ride: number; event_id: string; approved: boolean; dns: boolean }
 
 /** Datos personales de una ficha: solo los lee quien la tiene. */
-export interface RiderPrivate { birth: string | null; license: string | null; federation: string | null }
+export interface RiderPrivate { birth: string | null; license: string | null; federation: string | null;
+  /** DNI español: sí, no o sin indicar. No se guarda el número. */
+  spanish_id: boolean | null }
 export interface RiderRow { id: string; owner_id: string; name: string; club: string | null }
 /** Nota de una ronda o truco en un resultado trasladado. j: la de cada juez, si se sabe. */
 export interface Attempt { l: string; v: number | null; j?: number[] }
@@ -66,6 +70,8 @@ export interface CircuitRow {
   category_map: Record<string, string | null>;
   /** Puntos cuando compiten pocos, según cuántos son; con otro número se usa points. */
   points_small: Record<string, number[]>;
+  /** Liga oficial: además del ranking de la competición hay otro solo con riders con DNI español. */
+  two_rankings: boolean;
 }
 export interface CircuitEventRow { circuit_id: string; event_id: string; weight: number; event: Pick<EventRow, 'id' | 'name' | 'starts_on' | 'results_at' | 'published'> | null }
 
@@ -94,4 +100,6 @@ export interface EventBundle {
   rideStatus: RideStatusDbRow[];
   /** Resultado publicado de un evento trasladado; en los demás sale de las series. */
   imported?: Omit<ResultDbRow, 'athlete'>[];
+  /** Riders que puntúan en el ranking oficial, si el evento lo tiene. */
+  official?: string[];
 }

@@ -206,11 +206,12 @@ export async function loadCircuit(id: string) {
   if (!circuit) throw new Error('Liga no encontrada');
   events.sort((a, b) => (a.event?.starts_on ?? '9').localeCompare(b.event?.starts_on ?? '9'));
   const ids = events.map(e => e.event_id);
-  const [results, started] = await Promise.all([loadResults(ids),
+  const [results, spanish, started] = await Promise.all([loadResults(ids),
+    circuit.two_rankings ? ok(supabase().rpc('official_riders', { c: id })) as Promise<string[]> : [],
     ids.length ? pages<{ event_id: string; category_id: string }>((a, b) => supabase().from('heats').select('event_id,category_id', { count: 'exact' }).in('event_id', ids).in('status', ['live', 'done']).order('id').range(a, b)) : []]);
   // Competiciones con alguna categoría empezada que aún no tiene resultado oficial
   const official = new Set(results.map(r => r.category_id));
-  return { circuit, events, results, open: [...new Set(started.filter(h => !official.has(h.category_id)).map(h => h.event_id))] };
+  return { circuit, events, results, spanish: new Set(spanish), open: [...new Set(started.filter(h => !official.has(h.category_id)).map(h => h.event_id))] };
 }
 /** Cómo van ahora mismo las competiciones sin resultado oficial. */
 export async function loadProvisional(d: { open: string[]; results: ResultDbRow[] }): Promise<ResultDbRow[]> {
@@ -291,8 +292,18 @@ export async function loadRider(id: string) {
 }
 export async function saveRider(id: string, patch: { name: string; club: string | null }) { await ok(supabase().from('riders').update(patch).eq('id', id)); }
 /** Solo devuelve algo a quien tiene la ficha. */
-export async function loadRiderPrivate(id: string) { return ok(supabase().from('rider_private').select('birth,license,federation').eq('rider_id', id).maybeSingle()) as Promise<RiderPrivate | null>; }
+export async function loadRiderPrivate(id: string) { return ok(supabase().from('rider_private').select('birth,license,federation,spanish_id').eq('rider_id', id).maybeSingle()) as Promise<RiderPrivate | null>; }
 export async function saveRiderPrivate(id: string, d: RiderPrivate) { await ok(supabase().from('rider_private').upsert({ rider_id: id, ...d })); }
+/** Fichas que compiten en estos eventos y si tienen DNI español (null = sin indicar). Solo se lee en las propias. */
+export async function loadSpanishIds(eventIds: string[]) {
+  type Row = { rider: (Pick<RiderRow, 'id' | 'name' | 'club'> & { rider_private: Pick<RiderPrivate, 'spanish_id'> | null }) | null };
+  const rows = eventIds.length ? await pages<Row>((a, b) => supabase().from('athletes').select('rider:riders(id,name,club,rider_private(spanish_id))', { count: 'exact' }).in('event_id', eventIds).order('id').range(a, b)) : [];
+  return [...new Map(rows.flatMap(({ rider: r }) => (r ? [[r.id, { id: r.id, name: r.name, club: r.club, spanish: r.rider_private?.spanish_id ?? null }] as const] : []))).values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+export async function setSpanishId(riderIds: string[], spanish_id: boolean | null) {
+  if (riderIds.length) await ok(supabase().from('rider_private').upsert(riderIds.map(rider_id => ({ rider_id, spanish_id }))));
+}
+export async function setLeagueTwoRankings(id: string, two_rankings: boolean) { await ok(supabase().from('circuits').update({ two_rankings }).eq('id', id)); }
 export async function mergeRiders(keep: string, gone: string) { await ok(supabase().rpc('merge_riders', { keep, gone })); }
 export async function splitRider(athleteId: string) { return ok(supabase().rpc('split_rider', { a: athleteId })) as Promise<string>; }
 
