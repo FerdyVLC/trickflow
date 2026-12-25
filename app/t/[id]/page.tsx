@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from '@/lib/hooks';
 import { addRiderByName, addToLeague, deleteCircuit, loadCircuit, loadCompeting, loadMyEvents, loadProvisional, removeFromLeague, saveCircuit, setMembersOnly } from '@/lib/actions';
-import { DEFAULT_POINTS, nameKey, parsePoints, season } from '@/lib/season';
+import { DEFAULT_POINTS, formatSmall, nameKey, parsePoints, parseSmall, season } from '@/lib/season';
 import { clubsCsv, download, fileName, seasonCsv } from '@/lib/export';
 import { Confirm, Header, Loading, MainTabs, Tie, run, toast } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -147,7 +147,7 @@ function Riders({ d, onChange }: { d: Data; onChange: () => Promise<void> }) {
 function Settings({ d, onSaved }: { d: Data; onSaved: () => Promise<void> }) {
   const router = useRouter();
   const c = d.circuit;
-  const [f, setF] = useState({ name: c.name, best_of: c.best_of, club_best: c.club_best, published: c.published, points: c.points.map(Number).join(', '), map: c.category_map });
+  const [f, setF] = useState({ name: c.name, best_of: c.best_of, club_best: c.club_best, published: c.published, points: c.points.map(Number).join(', '), small: formatSmall(c.points_small), map: c.category_map });
   const [w, setW] = useState<Record<string, number | ''>>(() => Object.fromEntries(d.events.map(e => [e.event_id, Number(e.weight)])));
   const [mine, setMine] = useState<NonNullable<CircuitEventRow['event']>[] | null>(null);
   const [ask, setAsk] = useState(false);
@@ -165,7 +165,7 @@ function Settings({ d, onSaved }: { d: Data; onSaved: () => Promise<void> }) {
     if (!f.name.trim()) throw new Error('Ponle nombre a la liga.');
     const events = Object.entries(w).map(([event_id, x]) => ({ event_id, weight: Number(x) }));
     if (events.some(e => !(e.weight > 0))) throw new Error('El multiplicador de cada evento tiene que ser mayor que 0.');
-    const patch: Partial<CircuitRow> = { name: f.name.trim(), best_of: f.best_of, club_best: f.club_best, published: f.published, points: parsePoints(f.points), category_map: f.map };
+    const patch: Partial<CircuitRow> = { name: f.name.trim(), best_of: f.best_of, club_best: f.club_best, published: f.published, points: parsePoints(f.points), points_small: parseSmall(f.small), category_map: f.map };
     await saveCircuit(c.id, patch, d.events.map(e => e.event_id), events);
     await onSaved();
   }, 'Liga guardada');
@@ -189,6 +189,9 @@ function Settings({ d, onSaved }: { d: Data; onSaved: () => Promise<void> }) {
         <label className="f" htmlFor="cp">Puntos del 1.º, 2.º, 3.º…</label>
         <textarea id="cp" value={f.points} onChange={e => setF({ ...f, points: e.target.value })} />
         <p className="hint" style={{ margin: '6px 0 0' }}>Los empatados se llevan los mismos puntos. Quien queda por debajo del último puesto de la lista no suma. <button className="lnk" onClick={() => setF({ ...f, points: DEFAULT_POINTS.join(', ') })}>Usar los de Liveheats</button></p>
+        <label className="f" htmlFor="cs">Si compiten pocos (opcional)</label>
+        <textarea id="cs" value={f.small} placeholder={'1: 48\n2: 52, 48'} onChange={e => setF({ ...f, small: e.target.value })} />
+        <p className="hint" style={{ margin: '6px 0 0' }}>Una línea por número de riders de la categoría, contando a los que no salieron: «3: 65, 52, 48». Con otro número se usan los puntos de arriba.</p>
         <label className="f" htmlFor="cb">Resultados que cuentan por rider</label>
         <input id="cb" type="number" min={1} max={99} placeholder="Todos" value={f.best_of ?? ''} onChange={num('best_of')} />
         <label className="f" htmlFor="cl">Riders que suman por club en cada evento y categoría</label>

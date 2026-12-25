@@ -23,10 +23,10 @@ export default function Categories() {
     <>
       <EventHeader v={v} title="Categorías" />
       <main className="wrap">
-        {isDir && <div className="bar" style={{ marginTop: 0 }}><button className="btn y" onClick={add}><Icon n="plus" />Nueva categoría</button></div>}
+        {isDir && !v.imported && <div className="bar" style={{ marginTop: 0 }}><button className="btn y" onClick={add}><Icon n="plus" />Nueva categoría</button></div>}
         {cats.length ? <div className="group">{cats.map(c => (
           <Link key={c.id} className="item" href={`/e/${id}/c/${c.id}`}>
-            <span className="tx"><b>{c.name}</b><span className="sub">{PRESETS[c.preset]?.name} · {v.formatText(c.id)} · {v.athletes(c.id).length} riders · {v.rounds(c.id).map(r => r.name).join(' → ')}</span></span>
+            <span className="tx"><b>{c.name}</b><span className="sub">{v.imported ? `${v.athletes(c.id).length} riders` : `${PRESETS[c.preset]?.name} · ${v.formatText(c.id)} · ${v.athletes(c.id).length} riders · ${v.rounds(c.id).map(r => r.name).join(' → ')}`}</span></span>
             <Icon n="next" />
           </Link>
         ))}</div> : <div className="empty card"><Icon n="list" />Aún no hay categorías.</div>}

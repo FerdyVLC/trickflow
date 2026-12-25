@@ -13,6 +13,8 @@ export interface EventRow {
   reg_max_categories: number | null; reg_age_year: boolean; reg_info: string | null; reg_fields: RegField[];
   /** Cuándo se publicaron los resultados oficiales; null = sin publicar. */
   results_at: string | null;
+  /** Viene de otra aplicación, sin series: cómo se puntuó allí. null = creado aquí. */
+  imported: string | null;
 }
 /** Pregunta propia del formulario de inscripción. */
 export interface RegField { id: string; label: string; required: boolean }
@@ -45,18 +47,25 @@ export interface HeatAthleteRow { heat_id: string; athlete_id: string; event_id:
 export interface ScoreDbRow { heat_id: string; athlete_id: string; ride: number; judge_id: string; event_id: string; value: number }
 export interface RideStatusDbRow { heat_id: string; athlete_id: string; ride: number; event_id: string; approved: boolean; dns: boolean }
 
+/** Datos personales de una ficha: solo los lee quien la tiene. */
+export interface RiderPrivate { birth: string | null; license: string | null; federation: string | null }
 export interface RiderRow { id: string; owner_id: string; name: string; club: string | null }
+/** Nota de una ronda o truco en un resultado trasladado. j: la de cada juez, si se sabe. */
+export interface Attempt { l: string; v: number | null; j?: number[] }
 /** Resultado oficial publicado. */
 export interface ResultDbRow {
   event_id: string; category_id: string; athlete_id: string; label: string; position: number | null; total: number | null; out: OutStatus | null; tied: boolean;
   /** Calculado con la competición en marcha: aún no es oficial. */
   provisional?: boolean;
+  detail?: Attempt[] | null;
   athlete: { rider_id: string | null; name: string; club: string | null } | null;
 }
 export interface CircuitRow {
   id: string; owner_id: string; name: string; points: number[]; best_of: number | null; club_best: number | null; members_only: boolean; published: boolean; created_at: string;
   /** Clave de la categoría del evento: nombre con el que cuenta en el ranking, o null si no cuenta. */
   category_map: Record<string, string | null>;
+  /** Puntos cuando compiten pocos, según cuántos son; con otro número se usa points. */
+  points_small: Record<string, number[]>;
 }
 /** Patinador apuntado a la liga. rider es null si quien mira no puede ver su ficha. */
 export interface CircuitRiderRow { rider_id: string; rider: Pick<RiderRow, 'id' | 'name' | 'club'> | null }
@@ -85,4 +94,6 @@ export interface EventBundle {
   heatAthletes: HeatAthleteRow[];
   scores: ScoreDbRow[];
   rideStatus: RideStatusDbRow[];
+  /** Resultado publicado de un evento trasladado; en los demás sale de las series. */
+  imported?: Omit<ResultDbRow, 'athlete'>[];
 }

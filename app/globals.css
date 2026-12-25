@@ -345,6 +345,7 @@ main,.wrap{padding:0!important;max-width:none}
 .rl{text-decoration:none}.rl:hover b{text-decoration:underline;text-underline-offset:3px}
 .sr{background:var(--card)}
 .sr summary{cursor:pointer}
+.sr details>summary.lnk{display:inline-flex;align-items:center;min-height:36px;margin:-8px 0 4px 62px;font-size:14px}
 .sr .ev{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:0 16px 14px 62px;font-size:14px;font-variant-numeric:tabular-nums}
 .sr .ev>span:nth-child(even){text-align:right}
 .sr .ev .no{color:var(--mute)}.sr .ev .no s{margin-right:6px}

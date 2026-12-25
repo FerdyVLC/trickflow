@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { EventBundle } from './types';
+import type { EventBundle, EventRow } from './types';
 
 export const TABLES = {
   members: 'event_members', categories: 'categories', rounds: 'rounds', athletes: 'athletes', heats: 'heats',
@@ -25,12 +25,20 @@ export async function loadRows(sb: SupabaseClient, k: Key, eventId: string, colu
   }
 }
 
+/** Resultado publicado de un evento trasladado, que no tiene series de las que calcularlo. */
+export async function loadImported(sb: SupabaseClient, event: Pick<EventRow, 'id' | 'imported'>): Promise<EventBundle['imported']> {
+  if (!event.imported) return undefined;
+  const { data, error } = await sb.from('results').select('event_id,category_id,athlete_id,label,position,total,out,tied,detail').eq('event_id', event.id).order('category_id').order('athlete_id').limit(1000);
+  if (error) throw error;
+  return data as EventBundle['imported'];
+}
+
 /** Todo el evento, o null si no existe o no se puede ver. */
 export async function loadBundle(sb: SupabaseClient, eventId: string): Promise<EventBundle | null> {
   const { data: event, error } = await sb.from('events').select('*').eq('id', eventId).maybeSingle();
   if (error) throw error;
   if (!event) return null;
   const keys = Object.keys(TABLES) as Key[];
-  const vals = await Promise.all(keys.map(k => loadRows(sb, k, eventId)));
-  return { event, ...Object.fromEntries(keys.map((k, i) => [k, vals[i]])) } as unknown as EventBundle;
+  const [imported, ...vals] = await Promise.all([loadImported(sb, event), ...keys.map(k => loadRows(sb, k, eventId))]);
+  return { event, imported, ...Object.fromEntries(keys.map((k, i) => [k, vals[i]])) } as unknown as EventBundle;
 }

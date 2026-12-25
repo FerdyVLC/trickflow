@@ -5,12 +5,12 @@ import { useParams, useRouter } from 'next/navigation';
 import { useSession } from '@/lib/hooks';
 import { fmt2 } from '@/lib/derive';
 import { OUT_LABEL } from '@/lib/scoring';
-import { loadMyRiders, loadRider, mergeRiders, saveRider, splitRider, type Participation } from '@/lib/actions';
+import { loadMyRiders, loadRider, loadRiderPrivate, mergeRiders, saveRider, saveRiderPrivate, splitRider, type Participation } from '@/lib/actions';
 import { Confirm, Header, Loading, MainTabs, Tie, run } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import type { RiderRow } from '@/lib/types';
 
-/** Ficha pública de un rider: nombre, club e historial. No guarda datos personales. */
+/** Ficha pública de un rider: nombre, club e historial. Los datos personales solo los ve quien tiene la ficha. */
 export default function Rider() {
   const { id } = useParams<{ id: string }>();
   const { user, ready } = useSession();
@@ -42,6 +42,23 @@ export default function Rider() {
   );
 }
 
+function Private({ id }: { id: string }) {
+  const [f, setF] = useState<{ birth: string; license: string; federation: string } | null>(null);
+  useEffect(() => { loadRiderPrivate(id).then(p => setF({ birth: p?.birth ?? '', license: p?.license ?? '', federation: p?.federation ?? '' }), () => undefined); }, [id]);
+  if (!f) return null;
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  return <>
+    <div className="sec"><h2>Datos privados</h2></div>
+    <form className="card" onSubmit={e => { e.preventDefault(); run(() => saveRiderPrivate(id, { birth: f.birth || null, license: f.license.trim() || null, federation: f.federation.trim() || null }), 'Datos guardados'); }}>
+      <p className="hint">Solo los ves tú. No salen en la ficha pública ni en los resultados.</p>
+      <label className="f" htmlFor="pb">Fecha de nacimiento</label><input id="pb" type="date" value={f.birth} onChange={set('birth')} />
+      <label className="f" htmlFor="pl">Licencia</label><input id="pl" type="text" maxLength={60} value={f.license} onChange={set('license')} />
+      <label className="f" htmlFor="pf">Federación</label><input id="pf" type="text" maxLength={120} value={f.federation} onChange={set('federation')} />
+      <button className="btn y full" style={{ marginTop: 12 }} type="submit">Guardar datos privados</button>
+    </form>
+  </>;
+}
+
 function Manage({ rider, entries, onChange }: { rider: RiderRow; entries: Participation[]; onChange: () => void }) {
   const router = useRouter();
   const [f, setF] = useState({ name: rider.name, club: rider.club ?? '' });
@@ -58,6 +75,7 @@ function Manage({ rider, entries, onChange }: { rider: RiderRow; entries: Partic
       <p className="hint" style={{ margin: '8px 0 12px' }}>Cambia la ficha, no el nombre con el que aparece en cada evento.</p>
       <button className="btn y full" type="submit">Guardar ficha</button>
     </form>
+    <Private id={rider.id} />
     {all.length > 0 && <><div className="sec"><h2>Unir con otra ficha</h2></div>
       <div className="card"><p className="hint">Si esta persona está dos veces, por ejemplo por una errata, elige la otra ficha. Se queda esta, con el historial de las dos.</p>
         <select aria-label="Otra ficha" value={other} onChange={e => setOther(e.target.value)}><option value="">Elige un rider</option>{all.map(x => <option key={x.id} value={x.id}>{[x.name, x.club].filter(Boolean).join(' · ')}</option>)}</select>

@@ -87,7 +87,7 @@ export function EventHero({ v }: { v: EventView }) {
       <div className="stats">
         <div><b>{v.b.categories.length}</b><span>Categorías</span></div>
         <div><b>{v.b.athletes.length}</b><span>Riders</span></div>
-        <div><b>{hs.filter(h => h.status === 'done').length}/{hs.length}</b><span>Series hechas</span></div>
+        {!v.imported && <div><b>{hs.filter(h => h.status === 'done').length}/{hs.length}</b><span>Series hechas</span></div>}
       </div>
     </section>
   );
