@@ -286,7 +286,22 @@ table.sheet{border-collapse:separate;border-spacing:0;width:100%;font-variant-nu
 .board.solo .bx{align-content:safe center}.board.solo h1{font-size:max(22px,calc(var(--u)*3))}.board.solo .bn small{display:none}.board.solo section{text-align:center}.board.solo .bk{justify-content:center}.board.solo .bk .timer{margin-left:1em}
 .board.solo .bn{flex-direction:column;background:none}.board.solo .bn b{font-size:max(32px,calc(var(--u)*7))}.board.solo .clock{font-size:max(110px,calc(var(--u)*20))}
 .board .tie{background:#272726;color:#f4f4f1}.board .tv{background:#f4f4f1;color:#141414}.board .clock.end{color:#ff6a5f}
-@media(min-aspect-ratio:4/3){.bx:has(>.two:only-child){align-content:center}.bx>.two:only-child{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:calc(var(--u)*4);align-items:center}.two:only-child .bn{flex-direction:column;align-items:flex-start;margin:0}.two:only-child .clock{font-size:calc(var(--u)*16)}}
+@media(min-aspect-ratio:4/3){.bx:has(>.two:only-child){align-content:center}.bx>.two:only-child{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:calc(var(--u)*4);align-items:center}.two:only-child .bn{flex-direction:column;align-items:flex-start;margin:0}.two:only-child .clock{font-size:calc(var(--u)*10)}}
+
+/* Compartir el directo */
+.qrbox{display:flex;justify-content:center;margin:16px 0 10px}
+.qr{display:block;width:min(240px,64vw);height:auto;border-radius:12px}
+.url{text-align:center;font-size:14px;color:var(--mute);overflow-wrap:anywhere;margin-bottom:14px}
+.panel>.lnk{display:block;margin:10px auto 0}
+.foot{margin-top:28px;text-align:center}
+.board header{position:relative}
+.bq{display:flex;align-items:center;gap:.8em;text-align:right;line-height:1.25;color:#a6a6a0}
+.board header .bq{position:absolute;right:0;top:0;background:#0e0e0e}
+.bq .qr{width:calc(var(--u)*8);border-radius:calc(var(--u)*.6)}
+/* Entre series es cuando la gente mira la pantalla para buscarlo: más grande */
+.bq.idle{flex-direction:column-reverse;justify-content:center;text-align:center}.bq.idle .qr{width:calc(var(--u)*26)}
+.board header:has(.bq)>span{margin-right:calc(var(--u)*8 + 9em)}
+@media(max-width:700px){.bq{display:none}}
 
 /* Impresión */
 .paper{color-scheme:light;background:#fff;color:#111;border-radius:var(--rad);box-shadow:var(--shadow);padding:20px;font-size:14px;overflow-x:auto}

@@ -7,6 +7,7 @@ import { OUT_LABEL, type OutStatus } from '@/lib/scoring';
 import type { HeatRow, HeatStatus } from '@/lib/types';
 import { setHeatStatus } from '@/lib/actions';
 import { Icon, type IconName } from './icons';
+import { ShareButton } from './share';
 
 export const Logo = () => (
   <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -39,7 +40,7 @@ export function Badge({ status, heat, text }: { status: HeatStatus; heat?: boole
   return <span className={`st ${CLS[status]}`}>{status === 'live' && <span className="dot" />}{text ?? (heat ? HEAT_LABEL[status] : EVENT_LABEL[status])}</span>;
 }
 
-function Tabs({ items, label }: { items: { href: string; name: string; icon: IconName; on: boolean }[]; label: string }) {
+export function Tabs({ items, label }: { items: { href: string; name: string; icon: IconName; on: boolean }[]; label: string }) {
   return (
     <nav className="tabs" aria-label={label}>
       <Link href="/" className="logo"><Logo />TrickFlow</Link>
@@ -60,18 +61,6 @@ export function MainTabs({ active }: { active: 'eventos' | 'rankings' | 'nuevo' 
     { href: '/nuevo', name: 'Nuevo', icon: 'plus', on: active === 'nuevo' },
     { href: '/cuenta', name: 'Cuenta', icon: 'user', on: active === 'cuenta' },
   ]} />;
-}
-
-function ShareButton({ v }: { v: EventView }) {
-  const { id, name } = v.b.event;
-  async function share() {
-    const url = `${window.location.origin}/e/${id}`;
-    try {
-      if (navigator.share) await navigator.share({ title: name, url });
-      else { await navigator.clipboard.writeText(url); toast('Enlace del evento copiado'); }
-    } catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo compartir el enlace'); }
-  }
-  return <button className="ib" aria-label="Compartir evento" onClick={share}><Icon n="share" /></button>;
 }
 
 /** Cabecera de las pantallas de un evento: el nombre va en la barra y la pantalla en el título. */

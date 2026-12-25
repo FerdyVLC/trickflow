@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { EventView } from './derive';
+import { TABLES, loadRows, type Key } from './load';
 import type { EventBundle } from './types';
 
 // Se recuerdan entre pantallas para que cambiar de pestaña sea instantáneo; al abrir cada una se vuelve a leer todo.
@@ -24,17 +25,6 @@ export function useSession() {
   return { session, user: session?.user ?? null, ready };
 }
 
-const TABLES = {
-  members: 'event_members', categories: 'categories', rounds: 'rounds', athletes: 'athletes', heats: 'heats',
-  heatAthletes: 'heat_athletes', scores: 'scores', rideStatus: 'ride_status',
-} as const;
-type Key = keyof typeof TABLES;
-// Orden estable para leer por páginas (clave primaria de cada tabla)
-const ORDER: Record<Key, string[]> = {
-  members: ['user_id'], categories: ['id'], rounds: ['id'], athletes: ['id'], heats: ['id'],
-  heatAthletes: ['heat_id', 'athlete_id'], scores: ['heat_id', 'athlete_id', 'ride', 'judge_id'], rideStatus: ['heat_id', 'athlete_id', 'ride'],
-};
-
 /**
  * Carga todo un evento y lo mantiene al día en tiempo real.
  * Cada cambio en una tabla recarga solo esa tabla (simple y suficiente para eventos de cientos de notas).
@@ -43,18 +33,7 @@ export function useEvent(eventId: string) {
   const [bundle, setBundle] = useState<EventBundle | null>(() => bundles.get(eventId) ?? null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadTable = useCallback(async (k: Key) => {
-    // Supabase limita las filas por petición (1000 por defecto): se piden páginas hasta tenerlas todas
-    const all: unknown[] = [];
-    for (;;) {
-      let q = supabase().from(TABLES[k]).select('*', { count: 'exact' }).eq('event_id', eventId);
-      for (const col of ORDER[k]) q = q.order(col);
-      const { data, error, count } = await q.range(all.length, all.length + 999);
-      if (error) throw error;
-      all.push(...(data ?? []));
-      if (!data?.length || all.length >= (count ?? 0)) return all;
-    }
-  }, [eventId]);
+  const loadTable = useCallback((k: Key) => loadRows(supabase(), k, eventId), [eventId]);
 
   const reload = useCallback(async () => {
     try {

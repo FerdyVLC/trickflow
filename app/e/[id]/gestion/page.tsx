@@ -7,6 +7,7 @@ import { DISCIPLINES, type EventView } from '@/lib/derive';
 import { regState, when } from '@/lib/registration';
 import { createCategory, deleteEvent, invite, loadResults, moveCategories, publishResults, removeMember, updateEvent } from '@/lib/actions';
 import { Confirm, EventHeader, EventTabs, Loading, initials, run } from '@/components/ui';
+import { ShareSheet } from '@/components/share';
 import { Icon } from '@/components/icons';
 import type { ResultDbRow, Role } from '@/lib/types';
 
@@ -16,6 +17,7 @@ export default function Admin() {
   const { id } = useParams<{ id: string }>();
   const { user, ready } = useSession();
   const { view: v, error } = useEvent(id);
+  const [share, setShare] = useState(false);
   if (!v || !ready) return <Loading error={error} />;
   const isDir = v.roleOf(user?.id) === 'director';
   return (
@@ -23,6 +25,7 @@ export default function Admin() {
       <EventHeader v={v} title="Gestión" />
       <main className="wrap">
         <div className="group">
+          <button className="item" onClick={() => setShare(true)}><span className="av"><Icon n="share" /></span><span className="tx"><b>Enlace para el público</b><span className="sub">{v.b.event.published ? 'Código QR y enlace para ver el directo sin registrarse' : 'El evento no es público'}</span></span><Icon n="next" /></button>
           {isDir && <Link className="item" href={`/e/${id}/inscripciones`}><span className="av"><Icon n="user" /></span><span className="tx"><b>Inscripciones</b><span className="sub">{{ off: 'Cerradas', soon: 'Se abren pronto', open: 'Abiertas', closed: 'Plazo terminado' }[regState(v.b.event)]}</span></span><Icon n="next" /></Link>}
           <Link className="item" href={`/e/${id}/cronograma`}><span className="av"><Icon n="clock" /></span><span className="tx"><b>Cronograma</b><span className="sub">Orden y horas de todas las series</span></span><Icon n="next" /></Link>
           <Link className="item" href={`/e/${id}/juez`}><span className="av"><Icon n="judge" /></span><span className="tx"><b>Panel del juez principal</b><span className="sub">Series, cronómetro, aprobar notas y DNS</span></span><Icon n="next" /></Link>
@@ -36,6 +39,7 @@ export default function Admin() {
           <Settings v={v} />
         </>}
       </main>
+      {share && <ShareSheet v={v} onClose={() => setShare(false)} />}
       <EventTabs id={id} active="gestion" />
     </>
   );
@@ -112,7 +116,7 @@ function Team({ v }: { v: EventView }) {
       </div>
       <div className="chips" style={{ marginTop: 8 }}>{(Object.keys(ROLE_LABEL) as Role[]).map(r => <button type="button" key={r} className={`chip${f.role === r ? ' on' : ''}`} onClick={() => setF({ ...f, role: r })}>{ROLE_LABEL[r]}</button>)}</div>
       <button className="btn y full" style={{ marginTop: 14 }} type="submit">Invitar</button>
-      <p className="hint" style={{ marginTop: 8 }}>Comparte el enlace del evento. Cada juez entra con su email y la pestaña Juez le muestra la serie en marcha.</p>
+      <p className="hint" style={{ marginTop: 8 }}>Envíales el enlace para los jueces, que está en Enlace para el público. Cada juez entra con su email y ve la serie en marcha.</p>
     </form>
   </>;
 }
