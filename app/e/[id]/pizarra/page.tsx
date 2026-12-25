@@ -6,6 +6,7 @@ import { useEvent } from '@/lib/hooks';
 import { hm, type EventView } from '@/lib/derive';
 import { rideLabels } from '@/lib/scoring';
 import { ClockFace, armSound } from '@/components/clock';
+import { Qr, usePublicUrl } from '@/components/share';
 import { Loading, Tie, Timer, Total } from '@/components/ui';
 
 type Item = ReturnType<EventView['schedule']>[number];
@@ -16,6 +17,7 @@ function Board() {
   const params = useSearchParams();
   const { view: v, error } = useEvent(id);
   const [full, setFull] = useState(false);
+  const url = usePublicUrl(id);
   useEffect(() => {
     const on = () => setFull(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', on);
@@ -31,6 +33,9 @@ function Board() {
   const sch = v.schedule().filter(x => track === null || x.track === track);
   const live = sch.filter(x => x.heat.status === 'live');
   const next = sch.filter(x => x.heat.status === 'scheduled');
+  const qr = !only && v.b.event.published && url && <><span>Síguelo en<br /> tu móvil</span><Qr text={url} label="Código QR para seguir la competición en el móvil" /></>;
+  // Con una serie en directo va en la esquina, solo si no pisa la clasificación
+  const small = live.length === 1 && v.heatAthletes(live[0].heat.id).length <= 8;
   const link = (q: Record<string, string | null>) => {
     const p = new URLSearchParams(params.toString());
     for (const [k, x] of Object.entries(q)) if (x === null) p.delete(k); else p.set(k, x);
@@ -38,11 +43,12 @@ function Board() {
   };
   return (
     <main className={`board${only ? ' solo' : ''}`}>
-      <header><b>{v.b.event.name}</b>{track !== null && <span>{v.trackName(track)}</span>}</header>
+      <header><b>{v.b.event.name}</b>{track !== null && <span>{v.trackName(track)}</span>}{qr && live.length > 0 && small && <div className="bq">{qr}</div>}</header>
       <div className="bx">{live.length ? live.map(x => <Live key={x.heat.id} v={v} item={x} only={only} showTrack={track === null && v.tracks.length > 1} />)
         : next[0] ? <section><p className="bk">A continuación, {hm(next[0].start)}</p><h1>{next[0].category.name}</h1><p className="bs">{v.heatName(next[0].heat)}</p>
           {!only && <ol className="bl">{v.heatAthletes(next[0].heat.id).map((a, i) => <li key={a}><span className="p">{i + 1}</span><span>{v.athleteName(a)}</span><span className="c">{v.athlete(a)?.club}</span></li>)}</ol>}</section>
-          : <section><h1>{sch.length ? 'No quedan series por jugar' : 'Todavía no hay series'}</h1></section>}</div>
+          : <section><h1>{sch.length ? 'No quedan series por jugar' : 'Todavía no hay series'}</h1></section>}
+        {!live.length && qr && <div className="bq idle">{qr}</div>}</div>
       {!only && live.length > 0 && next[0] && <footer><span>A continuación</span><b>{next[0].category.name}</b><span>{v.heatName(next[0].heat)} · {hm(next[0].start)}</span></footer>}
       {!full && <nav className="bt" aria-label="Opciones de la pizarra">
         <Link href={`/e/${id}`}>Salir</Link>
