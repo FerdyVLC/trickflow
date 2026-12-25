@@ -6,6 +6,7 @@ import { loadBundle } from './load';
 import { EventView, type OfficialRow } from './derive';
 import { DEFAULT_POINTS, categoryRank, placeCategory } from './season';
 import type { PanelEvent, PanelHeat } from './panel';
+import { eventPhase, isOver, leaguePhase, localNow, type Dated, type Phase } from './phase';
 import type { PlanItem } from './schedule';
 import type { CategoryRow, CircuitEventRow, CircuitRow, EntryStatus, EventRow, HeatRow, RegistrationRow, RegistrationStatus, ResultDbRow, RiderPrivate, RiderRow, Role } from './types';
 
@@ -199,21 +200,44 @@ const RESULT = '*, athlete:athletes(rider_id,name,club)';
 export const loadResults = (eventIds: string[]) => (eventIds.length ? pages<ResultDbRow>((a, b) => supabase().from('results').select(RESULT, { count: 'exact' }).in('event_id', eventIds).order('category_id').order('athlete_id').range(a, b)) : Promise.resolve([]));
 export async function publishResults(eventId: string, rows: OfficialRow[]) { await ok(supabase().rpc('publish_results', { e: eventId, d: rows })); }
 
-export async function loadCircuits() { return ok(supabase().from('circuits').select('*').order('created_at', { ascending: false })) as Promise<CircuitRow[]>; }
+/** En qué momento está cada evento. Solo mira las series de los que no han terminado. */
+export async function loadPhases(events: Dated[]): Promise<Map<string, Phase>> {
+  const now = localNow(), open = [...new Set(events.filter(e => !isOver(e, now)).map(e => e.id))];
+  const heats = open.length ? await pages<Pick<HeatRow, 'event_id' | 'status'>>((a, b) => supabase().from('heats').select('event_id,status', { count: 'exact' }).in('event_id', open).order('id').range(a, b)) : [];
+  return new Map(events.map(e => [e.id, eventPhase(e, heats.filter(h => h.event_id === e.id).map(h => h.status), now)]));
+}
+export type PublicEvent = EventRow & { phase: Phase };
+/** Eventos que puede ver cualquiera, del más reciente al más antiguo. */
+export async function loadPublicEvents(): Promise<PublicEvent[]> {
+  const list = await ok(supabase().from('events').select('*').eq('published', true).order('starts_on', { ascending: false }).limit(100)) as EventRow[];
+  const phases = await loadPhases(list);
+  return list.map(e => ({ ...e, phase: phases.get(e.id)! }));
+}
+export type LeagueRow = CircuitRow & { phase: Phase; done: number; total: number };
+/** Las ligas públicas y, con cuenta, también las propias. */
+export async function loadLeagues(): Promise<LeagueRow[]> {
+  const rows = await ok(supabase().from('circuits').select('*,circuit_events(event:events(id,starts_on,start_time,schedule,results_at,imported))').order('created_at', { ascending: false })) as unknown as (CircuitRow & { circuit_events: { event: Dated | null }[] })[];
+  const phases = await loadPhases(rows.flatMap(c => c.circuit_events.flatMap(x => x.event ?? [])));
+  return rows.map(({ circuit_events, ...c }) => {
+    const l = circuit_events.map(x => (x.event ? phases.get(x.event.id)! : null));
+    return { ...c, phase: leaguePhase(l), done: l.filter(p => p === 'done').length, total: l.filter(Boolean).length };
+  });
+}
 export async function loadCircuit(id: string) {
   const [circuit, events] = await Promise.all([
     ok(supabase().from('circuits').select('*').eq('id', id).maybeSingle()) as Promise<CircuitRow | null>,
-    ok(supabase().from('circuit_events').select('*, event:events(id,name,starts_on,results_at,published)').eq('circuit_id', id)) as unknown as Promise<CircuitEventRow[]>,
+    ok(supabase().from('circuit_events').select('*, event:events(id,name,starts_on,start_time,schedule,results_at,imported,published)').eq('circuit_id', id)) as unknown as Promise<CircuitEventRow[]>,
   ]);
   if (!circuit) throw new Error('Liga no encontrada');
   events.sort((a, b) => (a.event?.starts_on ?? '9').localeCompare(b.event?.starts_on ?? '9'));
   const ids = events.map(e => e.event_id);
-  const [results, spanish, started] = await Promise.all([loadResults(ids),
+  const [results, spanish, started, phases] = await Promise.all([loadResults(ids),
     circuit.two_rankings ? ok(supabase().rpc('official_riders', { c: id })) as Promise<string[]> : [],
-    ids.length ? pages<{ event_id: string; category_id: string }>((a, b) => supabase().from('heats').select('event_id,category_id', { count: 'exact' }).in('event_id', ids).in('status', ['live', 'done']).order('id').range(a, b)) : []]);
+    ids.length ? pages<{ event_id: string; category_id: string }>((a, b) => supabase().from('heats').select('event_id,category_id', { count: 'exact' }).in('event_id', ids).in('status', ['live', 'done']).order('id').range(a, b)) : [],
+    loadPhases(events.flatMap(e => e.event ?? []))]);
   // Competiciones con alguna categoría empezada que aún no tiene resultado oficial
   const official = new Set(results.map(r => r.category_id));
-  return { circuit, events, results, spanish: new Set(spanish), open: [...new Set(started.filter(h => !official.has(h.category_id)).map(h => h.event_id))] };
+  return { circuit, events, results, phase: leaguePhase(events.map(e => (e.event ? phases.get(e.event_id)! : null))), spanish: new Set(spanish), open: [...new Set(started.filter(h => !official.has(h.category_id)).map(h => h.event_id))] };
 }
 /** Cómo van ahora mismo las competiciones sin resultado oficial. */
 export async function loadProvisional(d: { open: string[]; results: ResultDbRow[] }): Promise<ResultDbRow[]> {
@@ -246,7 +270,7 @@ export async function loadCompeting(eventIds: string[]) {
 }
 export async function deleteCircuit(id: string) { await ok(supabase().from('circuits').delete().eq('id', id)); }
 export async function loadMyEvents(userId: string) {
-  return ok(supabase().from('events').select('id,name,starts_on,results_at,published').eq('owner_id', userId).order('starts_on')) as unknown as Promise<NonNullable<CircuitEventRow['event']>[]>;
+  return ok(supabase().from('events').select('id,name,starts_on,start_time,schedule,results_at,imported,published').eq('owner_id', userId).order('starts_on')) as unknown as Promise<NonNullable<CircuitEventRow['event']>[]>;
 }
 
 export const loadMyRiders = (userId: string) => pages<RiderRow>((a, b) => supabase().from('riders').select('id,owner_id,name,club', { count: 'exact' }).eq('owner_id', userId).order('name').order('id').range(a, b));

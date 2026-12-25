@@ -72,7 +72,7 @@ export function MainTabs({ active }: { active: MainTab }) {
   const { user, ready } = useSession();
   const guest = ready && !user;
   const all: [MainTab, string, string, IconName][] = guest
-    ? [['eventos', '/', 'Eventos', 'calendar'], ['rankings', '/rankings', 'Ligas', 'trophy'], ['cuenta', '/cuenta', 'Cuenta', 'user']]
+    ? [['panel', '/', 'Inicio', 'home'], ['eventos', '/eventos', 'Eventos', 'calendar'], ['rankings', '/rankings', 'Ligas', 'trophy'], ['cuenta', '/cuenta', 'Cuenta', 'user']]
     : [['panel', '/', 'Panel', 'home'], ['eventos', '/eventos', 'Eventos', 'calendar'], ['rankings', '/rankings', 'Ligas', 'trophy'], ['riders', '/riders', 'Riders', 'riders'], ['cuenta', '/cuenta', 'Cuenta', 'user']];
   return <Tabs label="Principal" items={all.map(([k, href, name, icon]) => ({ href, name, icon, on: active === k }))} />;
 }
