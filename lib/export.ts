@@ -1,6 +1,7 @@
 // Exportación a CSV. Punto y coma, coma decimal y BOM para que Excel en español lo abra bien.
 import type { EventView } from './derive';
 import { ENTRY_LABEL } from './registration';
+import type { season } from './season';
 import type { RegistrationRow } from './types';
 import { OUT_LABEL, rankSubset, rideLabels, rideValue } from './scoring';
 
@@ -43,6 +44,11 @@ export function registrationsCsv(v: EventView, regs: RegistrationRow[]): string 
   return toCsv([['Rider', 'Club', 'Fecha de nacimiento', 'Email', 'Teléfono', 'Madre, padre o tutor', 'Categoría', 'Estado', 'Pagado', ...fields.map(f => f.label), 'Fecha de inscripción'],
     ...regs.flatMap(r => r.entries.map(x => [r.name, r.club, r.birth, r.email, r.phone, r.guardian, v.category(x.category_id)?.name, ENTRY_LABEL[x.status], r.paid ? 'Sí' : 'No',
       ...fields.map(f => r.answers[f.id]), new Date(r.created_at).toLocaleString('es-ES')]))]);
+}
+
+export function seasonCsv(s: ReturnType<typeof season>, events: { id: string; name: string }[]): string {
+  return toCsv([['Categoría', 'Puesto', 'Rider', 'Club', 'Puntos', ...events.map(e => e.name)],
+    ...s.categories.flatMap(c => c.rows.map(r => [c.label, r.position, r.name, r.club, r.total, ...events.map(e => r.results.find(x => x.eventId === e.id)?.points)]))]);
 }
 
 /** Una fila por rider y ride, con la nota de cada juez del panel. */

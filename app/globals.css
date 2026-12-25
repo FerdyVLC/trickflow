@@ -322,3 +322,14 @@ main,.wrap{padding:0!important;max-width:none}
 .regrow .en{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0}
 .cols.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .cols.three input{padding:0 10px}
+
+/* Temporada */
+.card.stats .sub{color:var(--mute)}
+.rl{text-decoration:none}.rl:hover b{text-decoration:underline;text-underline-offset:3px}
+.sr{background:var(--card)}
+.sr summary{cursor:pointer}
+.sr .ev{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:0 16px 14px 62px;font-size:14px;font-variant-numeric:tabular-nums}
+.sr .ev>span:nth-child(even){text-align:right}
+.sr .ev .no{color:var(--mute)}.sr .ev .no s{margin-right:6px}
+.evw{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:12px;align-items:center;min-height:64px;padding:8px 14px}
+.evw .pick{padding:0;min-height:44px}

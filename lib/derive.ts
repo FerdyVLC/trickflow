@@ -1,8 +1,12 @@
 import {
-  ScoreIndex, athleteTotal, categoryResult, cutLine, heatRanking, rideLabels, roundRanking, formatCode, type Format, type HeatRef, type Need, type Outs, type Rules,
+  ScoreIndex, athleteTotal, rankSubset, categoryResult, cutLine, heatRanking, rideLabels, roundRanking, formatCode, type Format, type HeatRef, type Need, type Outs, type OutStatus, type Rules,
 } from './scoring';
 import { cleanPlan, computePlan, timeOn, type Block, type PlanItem, type PlanRound } from './schedule';
+import { regState } from './registration';
 import type { CategoryRow, EventBundle, HeatRow, Role, RoundRow } from './types';
+
+/** Fila del resultado oficial, tal como se publica. */
+export interface OfficialRow { athlete_id: string; label: string; position: number | null; total: number; out: OutStatus | null; tied: boolean }
 
 /** Vista calculada de un evento: índices y atajos usados por todas las pantallas. */
 export class EventView {
@@ -71,6 +75,30 @@ export class EventView {
     if (hs.some(h => h.status === 'live')) return 'live';
     if (hs.length && hs.every(h => h.status === 'done')) return 'done';
     return 'scheduled';
+  }
+  /** Terminada: la última ronda está generada y no queda ninguna serie por acabar. */
+  finished(catId: string) {
+    const hs = this.heats(catId), last = this.rounds(catId).length - 1;
+    return hs.some(h => this.roundIdx(h) === last) && hs.every(h => h.status === 'done');
+  }
+  /** Resultado de las categorías terminadas. Con subcategorías, cada rider puntúa en la suya. */
+  official(): OfficialRow[] {
+    return this.categories().filter(c => this.finished(c.id)).flatMap(c => {
+      const res = this.result(c.id), divs = this.divisions(c.id);
+      return (divs.length ? divs : [null]).flatMap(d => {
+        const rows = divs.length ? rankSubset(res.filter(r => this.division(r.athleteId) === d)) : res;
+        return rows.map(r => { const ranked = r.hasScores && !r.out; return { athlete_id: r.athleteId, label: d ?? c.name, position: ranked ? r.finalPosition : null, total: r.total, out: r.out ?? null, tied: ranked && r.tied }; });
+      });
+    });
+  }
+  /** Momento en el que está el evento, en una palabra. */
+  stage(): { status: HeatRow['status']; text: string } {
+    const s = this.status();
+    if (s === 'live') return { status: s, text: 'En vivo' };
+    if (this.b.event.results_at) return { status: 'done', text: 'Resultados publicados' };
+    if (this.categories().length && this.categories().every(c => this.finished(c.id))) return { status: 'done', text: 'Completado' };
+    if (this.b.heats.some(h => h.status === 'done')) return { status: 'scheduled', text: 'En curso' };
+    return { status: 'scheduled', text: regState(this.b.event) === 'open' ? 'Inscripción abierta' : 'Programado' };
   }
   /** Rondas en el orden automático: primero las previas de todas las categorías y al final las finales. */
   private roundOrder(): RoundRow[] {

@@ -2,9 +2,10 @@
 // Escrituras del cliente. La seguridad la imponen las políticas RLS de Supabase.
 import { supabase } from './supabase';
 import { PRESETS, heatSizeFor, snakeSeed, tieSolved, type OutStatus, type PresetKey } from './scoring';
-import type { EventView } from './derive';
+import type { EventView, OfficialRow } from './derive';
+import { DEFAULT_POINTS } from './season';
 import type { PlanItem } from './schedule';
-import type { CategoryRow, EntryStatus, EventRow, HeatRow, RegistrationRow, RegistrationStatus, Role } from './types';
+import type { CategoryRow, CircuitEventRow, CircuitRow, EntryStatus, EventRow, HeatRow, RegistrationRow, RegistrationStatus, ResultDbRow, RiderRow, Role } from './types';
 
 async function ok<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
   const { data, error } = await p;
@@ -172,6 +173,59 @@ export async function saveRegistrationRules(eventId: string, patch: Partial<Even
   for (const { id, ...rules } of cats) await ok(supabase().from('categories').update(rules).eq('id', id));
   await updateEvent(eventId, patch);
 }
+
+// ===== Temporada =====
+type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null; count: number | null }>;
+/** Supabase limita las filas por petición: pide páginas hasta tenerlas todas. */
+async function pages<T>(q: (from: number, to: number) => unknown): Promise<T[]> {
+  const all: T[] = [];
+  for (;;) {
+    const { data, error, count } = await (q(all.length, all.length + 999) as Page<T>);
+    if (error) throw new Error(error.message);
+    all.push(...(data ?? []));
+    if (!data?.length || all.length >= (count ?? 0)) return all;
+  }
+}
+const RESULT = '*, athlete:athletes(rider_id,name,club)';
+export const loadResults = (eventIds: string[]) => (eventIds.length ? pages<ResultDbRow>((a, b) => supabase().from('results').select(RESULT, { count: 'exact' }).in('event_id', eventIds).order('category_id').order('athlete_id').range(a, b)) : Promise.resolve([]));
+export async function publishResults(eventId: string, rows: OfficialRow[]) { await ok(supabase().rpc('publish_results', { e: eventId, d: rows })); }
+
+export async function loadCircuits() { return ok(supabase().from('circuits').select('*').order('created_at', { ascending: false })) as Promise<CircuitRow[]>; }
+export async function loadCircuit(id: string) {
+  const [circuit, events] = await Promise.all([
+    ok(supabase().from('circuits').select('*').eq('id', id).maybeSingle()) as Promise<CircuitRow | null>,
+    ok(supabase().from('circuit_events').select('*, event:events(id,name,starts_on,results_at,published)').eq('circuit_id', id)) as unknown as Promise<CircuitEventRow[]>,
+  ]);
+  if (!circuit) throw new Error('Ranking no encontrado');
+  events.sort((a, b) => (a.event?.starts_on ?? '9').localeCompare(b.event?.starts_on ?? '9'));
+  return { circuit, events, results: await loadResults(events.map(e => e.event_id)) };
+}
+export async function createCircuit(name: string) { return (await ok(supabase().from('circuits').insert({ name, points: DEFAULT_POINTS }).select('id').single()) as { id: string }).id; }
+/** Guarda los ajustes y deja en el ranking solo los eventos de la lista. */
+export async function saveCircuit(id: string, patch: Partial<CircuitRow>, before: string[], events: { event_id: string; weight: number }[]) {
+  await ok(supabase().from('circuits').update(patch).eq('id', id));
+  const gone = before.filter(x => !events.some(e => e.event_id === x));
+  if (events.length) await ok(supabase().from('circuit_events').upsert(events.map(e => ({ circuit_id: id, ...e }))));
+  if (gone.length) await ok(supabase().from('circuit_events').delete().eq('circuit_id', id).in('event_id', gone));
+}
+export async function deleteCircuit(id: string) { await ok(supabase().from('circuits').delete().eq('id', id)); }
+export async function loadMyEvents(userId: string) {
+  return ok(supabase().from('events').select('id,name,starts_on,results_at,published').eq('owner_id', userId).order('starts_on')) as unknown as Promise<NonNullable<CircuitEventRow['event']>[]>;
+}
+
+export const loadMyRiders = (userId: string) => pages<RiderRow>((a, b) => supabase().from('riders').select('id,owner_id,name,club', { count: 'exact' }).eq('owner_id', userId).order('name').order('id').range(a, b));
+export interface Participation { id: string; event_id: string; name: string; club: string | null; division: string | null; category: { name: string } | null; event: { id: string; name: string; starts_on: string | null; place: string | null } | null; results: Pick<ResultDbRow, 'label' | 'position' | 'total' | 'out' | 'tied'>[] }
+export async function loadRider(id: string) {
+  const [rider, entries] = await Promise.all([
+    ok(supabase().from('riders').select('id,owner_id,name,club').eq('id', id).maybeSingle()) as Promise<RiderRow | null>,
+    ok(supabase().from('athletes').select('id,event_id,name,club,division,category:categories!athletes_category_id_fkey(name),event:events!athletes_event_id_fkey(id,name,starts_on,place),results(label,position,total,out,tied)').eq('rider_id', id)) as unknown as Promise<Participation[]>,
+  ]);
+  if (!rider) throw new Error('Rider no encontrado');
+  return { rider, entries: entries.sort((a, b) => (b.event?.starts_on ?? '').localeCompare(a.event?.starts_on ?? '')) };
+}
+export async function saveRider(id: string, patch: { name: string; club: string | null }) { await ok(supabase().from('riders').update(patch).eq('id', id)); }
+export async function mergeRiders(keep: string, gone: string) { await ok(supabase().rpc('merge_riders', { keep, gone })); }
+export async function splitRider(athleteId: string) { return ok(supabase().rpc('split_rider', { a: athleteId })) as Promise<string>; }
 
 export async function clearDraw(catId: string) { await ok(supabase().from('heats').delete().eq('category_id', catId)); }
 

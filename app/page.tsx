@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/hooks';
 import { Header, MainTabs } from '@/components/ui';
 import { Icon } from '@/components/icons';
+import { regState } from '@/lib/registration';
 import type { EventRow } from '@/lib/types';
 
 let lastEvents: EventRow[] | null = null;
@@ -15,6 +16,7 @@ function EventItem({ e, now }: { e: EventRow; now?: boolean }) {
     <Link className="item" href={`/e/${e.id}`}>
       <span className={`date${now ? ' now' : ''}`}>{d ? <><b>{d.getDate()}</b><small>{d.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '')}</small></> : <Icon n="calendar" />}</span>
       <span className="tx"><b>{e.name}</b><span className="sub">{[e.discipline, e.place, d && d.getFullYear() !== new Date().getFullYear() && d.getFullYear()].filter(Boolean).join(' · ')}</span></span>
+      {e.results_at ? <span className="st done">Resultados</span> : regState(e) === 'open' && <span className="st">Inscripción</span>}
       <Icon n="next" />
     </Link>
   );
