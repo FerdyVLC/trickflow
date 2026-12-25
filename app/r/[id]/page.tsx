@@ -8,6 +8,7 @@ import { OUT_LABEL } from '@/lib/scoring';
 import { loadMyRiders, loadRider, loadRiderPrivate, mergeRiders, saveRider, saveRiderPrivate, splitRider, type Participation } from '@/lib/actions';
 import { Confirm, Header, Loading, MainTabs, Tie, run } from '@/components/ui';
 import { Icon } from '@/components/icons';
+import { paths } from '@/lib/paths';
 import type { RiderRow } from '@/lib/types';
 
 /** Ficha pública de un rider: nombre, club e historial. Los datos personales solo los ve quien tiene la ficha. */
@@ -32,7 +33,7 @@ export default function Rider() {
         </div>
         <div className="sec"><h2>Historial</h2></div>
         <div className="group">{entries.map(x => { const r = x.results[0], e = x.event!; return (
-          <Link key={x.id} className={`rk${r?.position ? ` p${r.position}` : ''}`} style={{ textDecoration: 'none' }} href={`/e/${e.id}`}><div className="pos">{r?.position ?? '–'}</div>
+          <Link key={x.id} className={`rk${r?.position ? ` p${r.position}` : ''}`} style={{ textDecoration: 'none' }} href={paths(e.id, !user).home}><div className="pos">{r?.position ?? '–'}</div>
             <div><b>{e.name}</b>{r?.tied && <Tie />}<div className="sub">{[r?.label ?? x.division ?? x.category?.name, e.starts_on && new Date(`${e.starts_on}T12:00`).toLocaleDateString('es-ES', { month: 'short', year: 'numeric' }), !r && 'sin resultado publicado'].filter(Boolean).join(' · ')}</div></div>
             <div className="tot">{r?.out ? <span className="out">{OUT_LABEL[r.out]}</span> : r?.position ? fmt2(Number(r.total)) : ''}</div></Link>); })}</div>
         {isOwner && <Manage key={rider.id} rider={rider} entries={entries} onChange={load} />}

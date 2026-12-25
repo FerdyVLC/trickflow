@@ -10,6 +10,9 @@ import { Confirm, Header, Loading, MainTabs, Tie, run, toast } from '@/component
 import { Icon } from '@/components/icons';
 import { RANKING_TITLE, officialResults, type Ranking } from '@/lib/official';
 import { OfficialSetup, RankingSwitch } from '@/components/official';
+import { LEAGUE_PHASE } from '@/lib/phase';
+import { paths } from '@/lib/paths';
+import { PhaseTag } from '@/components/event-item';
 import type { CircuitEventRow, CircuitRow, ResultDbRow } from '@/lib/types';
 
 type Data = Awaited<ReturnType<typeof loadCircuit>>;
@@ -24,7 +27,7 @@ function Circuit() {
   const { user, ready } = useSession();
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>((params.get('tab') as Tab) || 'ranking');
+  const [asked, setTab] = useState<Tab>((params.get('tab') as Tab) || 'ranking');
   const [cat, setCat] = useState(params.get('cat') ?? '');
   const [want, setWant] = useState<boolean | null>(params.get('ver') === 'provisional' || null);
   const [pick, setPick] = useState<Ranking>(params.get('ranking') === 'oficial' ? 'oficial' : 'competicion');
@@ -53,6 +56,8 @@ function Circuit() {
   const s = useMemo(() => (d ? season(d.circuit, events.map(e => ({ id: e.event_id, weight: e.weight })), rows) : null), [d, events, rows]);
   if (!d || !s) return <Loading error={error} />;
   const c = d.circuit, isOwner = c.owner_id === user?.id;
+  // Con el enlace de una pestaña que no es para el público se ve el ranking
+  const tabs = TABS.filter(([k]) => isOwner || (k !== 'ajustes' && k !== 'riders')), tab = tabs.some(([k]) => k === asked) ? asked : 'ranking';
   const cur = s.categories.find(x => x.key === cat) ?? s.categories[0];
   const waiting = live && !now;
   const openEvents = events.filter(e => d.open.includes(e.event_id));
@@ -67,10 +72,10 @@ function Circuit() {
   const empty = <div className="empty card"><Icon n="trophy" /><h3>Todavía no hay puntos</h3>{which === 'oficial' && rows.length === 0 && (d.results.length || now?.rows.length) ? 'Aún no hay riders marcados con DNI español.' : live ? 'Saldrán con las primeras notas.' : 'Salen cuando empieza una de sus competiciones.'}{isOwner && !events.length && ' Elige qué eventos suman en Ajustes.'}</div>;
   return (
     <>
-      <Header title={c.name} sub={[`${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`, c.best_of ? c.best_of === 1 ? 'cuenta el mejor resultado' : `cuentan los ${c.best_of} mejores resultados` : 'cuentan todos los resultados'].join(' · ')} back="/rankings"
+      <Header title={c.name} meta={<PhaseTag phase={d.phase} text={LEAGUE_PHASE[d.phase]} />} sub={[`${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`, c.best_of ? c.best_of === 1 ? 'cuenta el mejor resultado' : `cuentan los ${c.best_of} mejores resultados` : 'cuentan todos los resultados'].join(' · ')} back="/rankings" bar="Ligas"
         right={c.published && <button className="ib" aria-label="Compartir liga" onClick={share}><Icon n="share" /></button>} />
       <main className="wrap"><div className="noprint">
-        <div className="subtabs">{TABS.filter(([k]) => isOwner || (k !== 'ajustes' && k !== 'riders')).map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
+        <div className="subtabs">{tabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
         {isOwner && !c.published && tab !== 'ajustes' && <div className="note" style={{ marginTop: 0 }}>Esta liga solo la ves tú. <button className="lnk" onClick={() => setTab('ajustes')}>Publicarla en Ajustes</button></div>}
         {(tab === 'ranking' || tab === 'clubes') && two && <RankingSwitch value={which} onChange={setPick} />}
         {(tab === 'ranking' || tab === 'clubes') && openEvents.length > 0 && <>
@@ -99,7 +104,7 @@ function Circuit() {
           ))}</div>
           <div className="bar"><button className="btn ghost" onClick={() => { download(file('clubes'), clubsCsv(s)); toast('Archivo descargado'); }}><Icon n="download" />Descargar para Excel</button></div></>)}
         {tab === 'eventos' && (!events.length ? empty : <div className="group">{events.map(e => (
-          <Link key={e.event_id} className="item" href={`/e/${e.event_id}`}><span className="tx"><b>{e.event!.name}</b><span className="sub">{[dateOf(e.event!.starts_on), Number(e.weight) !== 1 && `puntos × ${pts(Number(e.weight))}`].filter(Boolean).join(' · ')}</span></span>
+          <Link key={e.event_id} className="item" href={paths(e.event_id, !user).home}><span className="tx"><b>{e.event!.name}</b><span className="sub">{[dateOf(e.event!.starts_on), Number(e.weight) !== 1 && `puntos × ${pts(Number(e.weight))}`].filter(Boolean).join(' · ')}</span></span>
             <span className={`st${e.event!.results_at && !d.open.includes(e.event_id) ? ' done' : ''}`}>{d.open.includes(e.event_id) ? 'Provisional' : e.event!.results_at ? 'Resultados' : 'Pendiente'}</span><Icon n="next" /></Link>
         ))}</div>)}
         {tab === 'riders' && isOwner && <Riders d={d} />}

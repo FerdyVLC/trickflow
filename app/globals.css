@@ -64,6 +64,7 @@ body:has(.tabs) .appbar .logo{visibility:hidden}
 /* Estados */
 .st{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--card2);color:var(--ink);white-space:nowrap}
 .st.live{background:var(--live);color:#fff}
+.st.on{background:var(--y);color:var(--on)}
 .st.done{background:none;color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)}
 .dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block;animation:p 1.4s infinite}@keyframes p{50%{opacity:.25}}
 
@@ -100,6 +101,7 @@ a.lnk{display:inline-flex;align-items:center;font-size:14px}
 .item .sub{display:block;margin-top:2px}
 .item>.ic:last-child{color:var(--mute);width:18px;height:18px}
 .item>.x{margin-right:-8px}
+@media(max-width:479px){.item:has(>.st)>.ic:last-child{display:none}}
 .av{width:42px;height:42px;border-radius:12px;background:var(--card2);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:none}
 .date{width:50px;height:54px;border-radius:12px;background:var(--card2);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;line-height:1}
 .date b{font-size:22px!important;font-weight:700!important;font-variant-numeric:tabular-nums;line-height:1!important}

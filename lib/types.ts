@@ -73,7 +73,7 @@ export interface CircuitRow {
   /** Liga oficial: además del ranking de la competición hay otro solo con riders con DNI español. */
   two_rankings: boolean;
 }
-export interface CircuitEventRow { circuit_id: string; event_id: string; weight: number; event: Pick<EventRow, 'id' | 'name' | 'starts_on' | 'results_at' | 'published'> | null }
+export interface CircuitEventRow { circuit_id: string; event_id: string; weight: number; event: Pick<EventRow, 'id' | 'name' | 'starts_on' | 'start_time' | 'schedule' | 'results_at' | 'imported' | 'published'> | null }
 
 export type EntryStatus = 'pending' | 'confirmed' | 'waitlist' | 'cancelled';
 /** Datos privados: solo los lee el director. */

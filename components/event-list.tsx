@@ -1,18 +1,20 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/hooks';
-import { loadTeamEvents } from '@/lib/actions';
+import { loadPhases, loadPublicEvents, loadTeamEvents } from '@/lib/actions';
+import type { Phase } from '@/lib/phase';
 import { isLive, type PanelEvent } from '@/lib/panel';
 import type { EventRow } from '@/lib/types';
 import { EventItem } from './event-item';
 import { Icon } from './icons';
 import { Header, MainTabs } from './ui';
 
-let last: { user?: string; mine: PanelEvent[]; others: EventRow[] } | null = null;
+type Mine = PanelEvent & { phase: Phase };
+type Other = EventRow & { phase: Phase };
+let last: { user?: string; mine: Mine[]; others: Other[] } | null = null;
 
-/** Todos los eventos por fecha. Con cuenta, los propios y, aparte, los públicos de otras organizaciones. */
+/** Todos los eventos, según estén en curso, por llegar o finalizados. Con cuenta, los propios y, aparte, los públicos de otras organizaciones. */
 export function EventList() {
   const { user, ready } = useSession();
   const [data, setData] = useState(last);
@@ -22,10 +24,10 @@ export function EventList() {
     if (!ready) return;
     let on = true;
     (async () => {
-      const [mine, pub] = await Promise.all([user ? loadTeamEvents(user.id) : [], supabase().from('events').select('*').eq('published', true).order('starts_on', { ascending: false }).limit(100)]);
-      if (pub.error) throw pub.error;
+      const [mine, pub] = await Promise.all([user ? loadTeamEvents(user.id) : [], loadPublicEvents()]);
+      const phases = await loadPhases(mine);
       const ids = new Set(mine.map(e => e.id));
-      last = { user: user?.id, mine, others: ((pub.data ?? []) as EventRow[]).filter(e => !ids.has(e.id)) };
+      last = { user: user?.id, mine: mine.map(e => ({ ...e, phase: phases.get(e.id)! })), others: pub.filter(e => !ids.has(e.id)) };
       if (on) { setData(last); setError(null); }
     })().catch(e => { if (on) setError((e as Error).message); });
     return () => { on = false; };
@@ -34,12 +36,12 @@ export function EventList() {
   // Lo guardado de otra sesión no se enseña
   const d = ready && data && data.user === user?.id ? data : null;
   const others = !user || (tab === 'others' && !!d?.others.length);
-  const events: (EventRow | PanelEvent)[] = d ? (others ? d.others : d.mine) : [];
+  const events: (Mine | Other)[] = d ? (others ? d.others : d.mine) : [];
   const today = new Date().toLocaleDateString('sv');
-  const groups: [string, (EventRow | PanelEvent)[]][] = [
-    ['Hoy', events.filter(e => e.starts_on === today)],
-    ['Próximos', events.filter(e => !e.starts_on || e.starts_on > today).reverse()],
-    ['Anteriores', events.filter(e => e.starts_on && e.starts_on < today)],
+  const groups: [string, (Mine | Other)[]][] = [
+    ['En curso', events.filter(e => e.phase === 'now')],
+    ['Próximos', events.filter(e => e.phase === 'next').reverse()],
+    ['Finalizados', events.filter(e => e.phase === 'done')],
   ];
   return (
     <>
@@ -53,7 +55,7 @@ export function EventList() {
         ) : groups.filter(([, l]) => l.length).map(([name, l]) => (
           <section key={name}>
             <div className="sec"><h2>{name}</h2></div>
-            <div className="group">{l.map(e => <EventItem key={e.id} e={e} pub={!user} now={name === 'Hoy'} live={'heats' in e && isLive(e)} />)}</div>
+            <div className="group">{l.map(e => <EventItem key={e.id} e={e} pub={!user} phase={e.phase} now={e.starts_on === today} live={'heats' in e && isLive(e)} />)}</div>
           </section>
         ))}
       </main>
