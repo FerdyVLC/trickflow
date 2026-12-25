@@ -51,13 +51,13 @@ export default function Admin() {
         </div>
         {/* Las pestañas cerradas siguen montadas para no perder lo que se esté escribiendo */}
         {isDir && <>
-          <section hidden={tab !== 'categorias'}><Cats v={v} /></section>
-          <section hidden={tab !== 'jueces'}><Team v={v} /></section>
-          <section hidden={tab !== 'ranking'}>
+          <section className="tabp" hidden={tab !== 'categorias'}><Cats v={v} /></section>
+          <section className="tabp" hidden={tab !== 'jueces'}><Team v={v} /></section>
+          <section className="tabp" hidden={tab !== 'ranking'}>
             <OfficialSetup what="competición" on={v.b.event.two_rankings} setOn={x => updateEvent(id, { two_rankings: x })} eventIds={[id]} mine={mine} onChange={reload} />
             {mine && <Leagues eventId={id} userId={user!.id} />}
           </section>
-          <section hidden={tab !== 'datos'}><Settings v={v} /></section>
+          <section className="tabp" hidden={tab !== 'datos'}><Settings v={v} /></section>
         </>}
       </main>
       {share && <ShareSheet v={v} onClose={() => setShare(false)} />}
