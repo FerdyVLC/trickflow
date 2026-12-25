@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEvent } from '@/lib/hooks';
 import type { EventView } from '@/lib/derive';
 import { ENTRY_LABEL, ageOn, ageText, fitsAge, refDate, regState, when } from '@/lib/registration';
-import { cancelRegistration, registerRider, registrationStatus, type RegistrationDraft } from '@/lib/actions';
+import { asksSpanishId, cancelRegistration, registerRider, registrationStatus, type RegistrationDraft } from '@/lib/actions';
 import { Confirm, EventHeader, EventTabs, Loading, run, toast } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import type { RegistrationStatus } from '@/lib/types';
@@ -31,7 +31,7 @@ function Register() {
   );
 }
 
-const EMPTY: RegistrationDraft = { name: '', club: '', birth: '', email: '', phone: '', guardian: '', consent: false, cats: [], answers: {} };
+const EMPTY: RegistrationDraft = { name: '', club: '', birth: '', email: '', phone: '', guardian: '', consent: false, cats: [], answers: {}, spanish_id: null };
 /** Quien apunta a varios riders no vuelve a escribir sus datos de contacto. */
 let contact: Partial<RegistrationDraft> = {};
 
@@ -55,6 +55,8 @@ function Form({ v }: { v: EventView }) {
   const [d, setD] = useState<RegistrationDraft>({ ...EMPTY, ...contact });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dni, setDni] = useState<boolean | null>(null);
+  useEffect(() => { asksSpanishId(ev.id).then(setDni, e => setErr((e as Error).message)); }, [ev.id]);
   const set = (p: Partial<RegistrationDraft>) => { setD(x => ({ ...x, ...p })); setErr(null); };
   const txt = (k: 'name' | 'club' | 'birth' | 'email' | 'phone' | 'guardian') => (e: React.ChangeEvent<HTMLInputElement>) => set({ [k]: e.target.value });
   const ref = refDate(ev);
@@ -89,6 +91,9 @@ function Form({ v }: { v: EventView }) {
         <input id="rb" type="date" required max={new Date().toLocaleDateString('sv')} value={d.birth} onChange={txt('birth')} />
         <label className="f" htmlFor="rc">Club o ciudad (opcional)</label>
         <input id="rc" type="text" maxLength={100} value={d.club} onChange={txt('club')} />
+        {dni && <fieldset className="yesno"><legend>¿Tiene DNI español?</legend>
+          <div className="row">{[true, false].map(x => <label key={String(x)}><input type="radio" name="dni" required checked={d.spanish_id === x} onChange={() => set({ spanish_id: x })} />{x ? 'Sí' : 'No'}</label>)}</div>
+          <p className="hint" style={{ margin: '4px 0 0' }}>En el ranking oficial solo puntúa quien lo tiene. En el de la competición, todos. No hace falta el número.</p></fieldset>}
       </div>
       <div className="sec"><h2>Categorías</h2>{max != null && <span className="sub">Máximo {max}</span>}</div>
       <div className="group">{cats.map(({ c, why, left }) => {
@@ -112,7 +117,7 @@ function Form({ v }: { v: EventView }) {
       <label className="check"><input type="checkbox" required checked={d.consent} onChange={e => set({ consent: e.target.checked })} />
         <span>{minor ? 'Soy su madre, padre o tutor y acepto' : 'Acepto'} que la organización use estos datos para gestionar la inscripción. El nombre, el club y los resultados serán públicos; el resto solo lo ve la organización.</span></label>
       {err && <p className="err" role="alert">{err}</p>}
-      <button className="btn y full" type="submit" disabled={busy}>{busy ? 'Enviando…' : 'Enviar inscripción'}</button>
+      <button className="btn y full" type="submit" disabled={busy || dni === null}>{busy ? 'Enviando…' : 'Enviar inscripción'}</button>
     </form>
   );
 }

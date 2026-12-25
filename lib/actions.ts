@@ -157,7 +157,9 @@ export async function setClock(heatId: string, action: 'pause' | 'resume' | 'cle
 }
 
 // ===== Inscripciones =====
-export interface RegistrationDraft { name: string; club: string; birth: string; email: string; phone: string; guardian: string; consent: boolean; cats: string[]; answers: Record<string, string> }
+export interface RegistrationDraft { name: string; club: string; birth: string; email: string; phone: string; guardian: string; consent: boolean; cats: string[]; answers: Record<string, string>; spanish_id: boolean | null }
+/** Si hay que preguntar por el DNI español: la competición o una de sus ligas tiene ranking oficial. */
+export async function asksSpanishId(eventId: string) { return ok(supabase().rpc('asks_spanish_id', { e: eventId })) as Promise<boolean>; }
 /** Devuelve el código privado con el que se consulta o cancela. */
 export async function registerRider(eventId: string, d: RegistrationDraft) { return ok(supabase().rpc('register_rider', { e: eventId, d })) as Promise<string>; }
 export async function registrationStatus(token: string) { return ok(supabase().rpc('registration_status', { t: token })) as Promise<RegistrationStatus | null>; }

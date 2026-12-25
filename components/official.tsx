@@ -39,7 +39,7 @@ export function OfficialSetup({ what, on, setOn, eventIds, mine, onChange }: { w
       </div>
       {shown.length > 0 && <div className="group">{shown.map(r => <div key={r.id} className="item"><span className="tx"><b>{r.name}</b>{r.club && <span className="sub">{r.club}</span>}</span>
         <span className="seg yn" role="group" aria-label={`DNI español de ${r.name}`}>{[true, false].map(v => <button key={String(v)} className={r.spanish === v ? 'on' : ''} aria-pressed={r.spanish === v} onClick={() => r.spanish !== v && mark([r], v)}>{v ? 'Sí' : 'No'}</button>)}</span></div>)}</div>}
-      <p className="hint" style={{ marginTop: 8 }}>Solo se guarda sí o no, sin el número. Vale para todas tus competiciones y también se cambia en la ficha del rider.</p>
+      <p className="hint" style={{ marginTop: 8 }}>Quien se apunta con la inscripción online responde y llega ya marcado. Solo se guarda sí o no, sin el número. Vale para todas tus competiciones y también se cambia en la ficha del rider.</p>
     </>)}
     {ask && <Confirm title={`¿Marcar a ${left.length} riders con DNI español?`} text="Después puedes cambiar a «No» a quien no lo tenga." ok="Marcar" onNo={() => setAsk(false)} onYes={() => { setAsk(false); mark(left, true, 'Riders marcados'); }} />}
   </>;

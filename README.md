@@ -12,7 +12,7 @@ Stack: **Next.js 16 (App Router) + Supabase (Postgres, Auth, Realtime) + Vercel*
 |---|---|
 | Lógica de puntuación (formato por ronda, escalas de run y truco, media y tamaño del panel, excluir alta/baja, aprobación, DNS/DNF/DSQ, "Gana por / Necesita", tabla de ronda, empates (elegir o clasificar a todos en el corte, puesto compartido en la final), resultado, avisos al juez principal, subcategorías, sorteo en serpiente) | `lib/scoring.ts` + tests en `tests/` |
 | Cronograma (días, pistas, pausas, horas fijas, retrasos) y exportación a CSV | `lib/schedule.ts`, `lib/export.ts` + tests en `tests/` |
-| Inscripción online (plazo, edades, plazas y lista de espera; los datos personales solo los lee el director) | `lib/registration.ts`, `supabase/migrations/0006_inscripciones.sql` |
+| Inscripción online (plazo, edades, plazas y lista de espera; los datos personales solo los lee el director) | `lib/registration.ts`, `supabase/migrations/0006_inscripciones.sql`, `0011_dni_en_inscripcion.sql` |
 | Directo para el público: enlace y código QR, sin cuenta y solo para mirar. El público no abre conexiones de tiempo real (son limitadas y las usan los jueces): pide cada 5 segundos una copia que la CDN comparte entre todos | `app/directo/`, `app/api/directo/`, `lib/live.tsx`, `lib/snapshot.ts` |
 | Ligas: competiciones asociadas, ranking general publicado o provisional, clubes, ficha única de cada rider y resultados oficiales. Las categorías salen siempre en el mismo orden (`categoryRank`); en un evento, el director puede cambiarlo | `lib/season.ts`, `supabase/migrations/0007_temporada.sql`, `0008_ligas.sql` |
 | Campeonatos oficiales con dos rankings, en una competición o en una liga: el de la competición, con todos, y el oficial, solo con riders con DNI español y los puestos recolocados. De cada ficha se guarda sí o no, nunca el número, y es un dato privado | `lib/official.ts`, `components/official.tsx`, `supabase/migrations/0010_ranking_oficial.sql` |
@@ -42,7 +42,7 @@ Roles: **director** (dueño o invitado como director: configura todo), **juez pr
 
 - `npm test`: tests de la lógica de puntuación.
 - `npm run typecheck` y `npm run build`: comprobaciones de tipos y compilación.
-- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después las migraciones, `supabase/tests/01_rls_checks.sql` y `supabase/tests/02_resultado_correcto.sql`. `03_dia_del_evento.sql`, `04_inscripciones.sql`, `05_temporada.sql`, `06_ligas.sql`, `07_traslado.sql` y `08_ranking_oficial.sql` van después de 01, cada una en otra base, porque 02 borra el evento.
+- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después las migraciones, `supabase/tests/01_rls_checks.sql` y `supabase/tests/02_resultado_correcto.sql`. `03_dia_del_evento.sql`, `04_inscripciones.sql`, `05_temporada.sql`, `06_ligas.sql`, `07_traslado.sql`, `08_ranking_oficial.sql` y `09_dni_en_inscripcion.sql` van después de 01, cada una en otra base, porque 02 borra el evento.
 
 ## Pendiente (siguientes pasos)
 
