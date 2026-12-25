@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ScoreIndex, athleteTotal, categoryResult, cutLine, heatRanking, parseScore, rideValue, rideWarning, roundRanking, snakeSeed,
+  ScoreIndex, athleteTotal, categoryResult, cutLine, heatRanking, heatSizeFor, tieSolved, parseScore, rideValue, rideWarning, roundRanking, snakeSeed,
   type Format, type Rules, type ScoreRow, type HeatRef,
 } from '../lib/scoring';
 
@@ -190,6 +190,25 @@ describe('empates', () => {
   });
   it('los marca en la clasificación', () => {
     expect(heatRanking(rules, park, idx, 'h', ['a', 'b', 'c', 'd']).map(r => r.tied)).toEqual([false, true, true, false]);
+  });
+});
+
+describe('resolver empates', () => {
+  const cut = { tied: ['b', 'c', 'd'], places: 1 };
+  it('vale elegir tantos como plazas o clasificar a todos, nada intermedio', () => {
+    expect([[], ['b'], ['b', 'c'], ['b', 'c', 'd']].map(p => tieSolved(cut, p))).toEqual([false, true, false, true]);
+    expect(tieSolved({ tied: [], places: 0 }, [])).toBe(true);
+  });
+  it('clasificar a todos no parte la final en dos series', () => {
+    expect(heatSizeFor(8, 8, 9)).toBe(9);
+    expect(heatSizeFor(8, 16, 17)).toBe(9);
+    expect(heatSizeFor(8, 6, 6)).toBe(8);
+  });
+  it('en la final los empatados comparten puesto y el siguiente salta', () => {
+    const heats: HeatRef[] = [{ id: 'f', roundIdx: 0, number: 1, athleteIds: ['a', 'b', 'c'] }];
+    const idx = new ScoreIndex([['a', 70], ['b', 70], ['c', 50]].flatMap(([a, x]) => rows('f', a as string, [[x, x, x] as number[]])));
+    expect(categoryResult(rules, park, idx, heats).map(r => [r.finalPosition, r.tied])).toEqual([[1, true], [1, true], [3, false]]);
+    expect(heatRanking(rules, park, idx, 'f', ['a', 'b', 'c']).map(r => r.need?.kind ?? null)).toEqual([null, null, 'need']);
   });
 });
 

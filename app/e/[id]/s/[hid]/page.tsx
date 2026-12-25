@@ -4,7 +4,7 @@ import { useParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { fmt1, fmt2, needText } from '@/lib/derive';
 import { formatCode } from '@/lib/scoring';
-import { Badge, EventTabs, Header, HeatControl, Loading, Out, Tie, Timer } from '@/components/ui';
+import { Badge, EventTabs, Header, HeatControl, Loading, Tie, Timer, Total } from '@/components/ui';
 import { Icon } from '@/components/icons';
 
 export default function HeatSheet() {
@@ -30,7 +30,7 @@ export default function HeatSheet() {
           <tbody>{rows.map(r => (
             <tr key={r.athleteId}>
               <td className="rd"><b><i>{r.hasScores && !r.out ? r.position : '–'}</i>{v.athleteName(r.athleteId)}</b>{r.tied && <Tie />}<div className="mini">{v.athlete(r.athleteId)?.club}</div></td>
-              <td className="tt">{r.out ? <Out s={r.out} /> : r.hasScores ? fmt2(r.total) : '–'}
+              <td className="tt"><Total r={r} />
                 {r.hasScores && r.need && <small>{needText(r.need, f)}</small>}</td>
               {r.rides.map(x => {
                 const val = x.v;

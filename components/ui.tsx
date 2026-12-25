@@ -117,6 +117,10 @@ export const Tie = () => <span className="tie">Empate</span>;
 const OUT_TITLE: Record<OutStatus, string> = { dns: 'No salió', dnf: 'No terminó', dsq: 'Descalificado' };
 export const Out = ({ s }: { s: OutStatus }) => <abbr className="out" title={OUT_TITLE[s]}>{OUT_LABEL[s]}</abbr>;
 
+/** Total de un rider. Si empata con otro, la nota va resaltada. */
+export const Total = ({ r }: { r: { out: OutStatus | null; hasScores: boolean; total: number; tied: boolean } }) =>
+  r.out ? <Out s={r.out} /> : !r.hasScores ? <>–</> : r.tied ? <mark className="tv">{fmt2(r.total)}</mark> : <>{fmt2(r.total)}</>;
+
 export function HeatRows({ v, heat }: { v: EventView; heat: HeatRow }) {
   const f = v.heatFormat(heat);
   return <>{v.heatRanking(heat).map(r => (
@@ -125,7 +129,7 @@ export function HeatRows({ v, heat }: { v: EventView; heat: HeatRow }) {
       <span>{v.athleteName(r.athleteId)}{r.tied && <Tie />}
         {r.hasScores && r.need && <span className="nd">{needText(r.need, f)}</span>}
       </span>
-      <span className="t">{r.out ? <Out s={r.out} /> : r.hasScores ? fmt2(r.total) : '–'}</span>
+      <span className="t"><Total r={r} /></span>
     </div>
   ))}</>;
 }

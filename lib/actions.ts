@@ -1,7 +1,7 @@
 'use client';
 // Escrituras del cliente. La seguridad la imponen las políticas RLS de Supabase.
 import { supabase } from './supabase';
-import { PRESETS, snakeSeed, type OutStatus, type PresetKey } from './scoring';
+import { PRESETS, heatSizeFor, snakeSeed, tieSolved, type OutStatus, type PresetKey } from './scoring';
 import type { EventView } from './derive';
 import type { CategoryRow, Role } from './types';
 
@@ -107,10 +107,10 @@ export async function drawNextRound(v: EventView, cat: CategoryRow, chosen: stri
   if (!next) throw new Error('No hay más rondas.');
   const cut = v.cutLine(cat.id, cur, rounds[cur].advance || 1);
   const picked = cut.tied.filter(a => chosen.includes(a));
-  if (cut.tied.length && picked.length < cut.places) throw new Error('Hay un empate en el corte: elige quién pasa.');
+  if (!tieSolved(cut, picked)) throw new Error('Hay un empate en el corte: elige quién pasa o clasifica a todos los empatados.');
   const q = [...cut.sure, ...picked];
   if (!q.length) throw new Error('No hay clasificados con nota.');
-  await createHeats(cat, next.id, next.heat_size, q);
+  await createHeats(cat, next.id, heatSizeFor(next.heat_size, cut.sure.length + cut.places, q.length), q);
 }
 
 export async function clearDraw(catId: string) { await ok(supabase().from('heats').delete().eq('category_id', catId)); }

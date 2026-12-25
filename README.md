@@ -10,7 +10,7 @@ Stack: **Next.js 16 (App Router) + Supabase (Postgres, Auth, Realtime) + Vercel*
 
 | Parte | Dónde |
 |---|---|
-| Lógica de puntuación (formato por ronda, escalas de run y truco, media y tamaño del panel, excluir alta/baja, aprobación, DNS/DNF/DSQ, "Gana por / Necesita", tabla de ronda, empates en el corte, resultado, avisos al juez principal, sorteo en serpiente) | `lib/scoring.ts` + 27 tests en `tests/` |
+| Lógica de puntuación (formato por ronda, escalas de run y truco, media y tamaño del panel, excluir alta/baja, aprobación, DNS/DNF/DSQ, "Gana por / Necesita", tabla de ronda, empates (elegir o clasificar a todos en el corte, puesto compartido en la final), resultado, avisos al juez principal, sorteo en serpiente) | `lib/scoring.ts` + 30 tests en `tests/` |
 | Esquema de base de datos, permisos por rol (RLS), validación de notas, invitaciones, tiempo real | `supabase/migrations/` |
 | Pruebas de permisos contra Postgres | `supabase/tests/` |
 | Pantallas: eventos, nuevo evento, en vivo, cronograma, categorías (sorteo, riders, tabla de ronda, resultado, formato), hoja de serie, juez (teclado numérico), juez principal, gestión (equipo e invitaciones, ajustes), cuenta | `app/` |

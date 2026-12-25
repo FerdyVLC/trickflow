@@ -161,7 +161,8 @@ export function heatRanking(rules: Rules, f: Format, idx: ScoreIndex, heat: stri
   const leader = rows[0]?.total ?? 0;
   return rows.map((r, i) => {
     let need: Need = null;
-    if (r.out) need = null;
+    // Con empate en cabeza no gana nadie todavía: basta con la marca de empate
+    if (r.out || (places[i].tied && places[i].pos === 1)) need = null;
     else if (i === 0) need = rows[1] && !rows[1].out ? { kind: 'win', by: round2(leader - rows[1].total) } : null;
     else {
       const opts: { value: number; ride: RideType; fits: boolean }[] = [];
@@ -241,6 +242,19 @@ export function cutLine(rules: Rules, f: Format, idx: ScoreIndex, heats: HeatRef
   if (!last || !first || last.total !== first.total) return { sure: rows.slice(0, advance).map(r => r.athleteId), tied: [], places: 0 };
   const sure = rows.filter(r => r.total > last.total).map(r => r.athleteId);
   return { sure, tied: rows.filter(r => r.total === last.total).map(r => r.athleteId), places: advance - sure.length };
+}
+
+/** Elegidos válidos para deshacer un empate en el corte: tantos como plazas quedan o todos los empatados. */
+export const tieSolved = (cut: { tied: string[]; places: number }, picked: string[]) =>
+  !cut.tied.length || picked.length === cut.places || picked.length === cut.tied.length;
+
+/**
+ * Tamaño de serie para la ronda siguiente. Si pasan más riders de los previstos porque se clasifica
+ * a todos los empatados, las series crecen: una final no se parte en dos por un empate.
+ */
+export function heatSizeFor(size: number, planned: number, riders: number): number {
+  if (riders <= planned) return size;
+  return Math.max(size, Math.ceil(riders / Math.max(1, Math.ceil(planned / size))));
 }
 
 export interface RideWarning { missing: string[]; spread: number | null }

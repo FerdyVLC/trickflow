@@ -4,11 +4,11 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { fmt2, type EventView } from '@/lib/derive';
-import { PRESETS, type PresetKey } from '@/lib/scoring';
+import { PRESETS, tieSolved, type PresetKey } from '@/lib/scoring';
 import {
   addAthletes, clearDraw, deleteCategory, drawFirstRound, drawNextRound, removeAthlete, reorderAthletes, saveCategory, type CategoryDraft, type RoundFormat,
 } from '@/lib/actions';
-import { Badge, Confirm, EventTabs, Header, HeatRows, Loading, Out, Tie, run } from '@/components/ui';
+import { Badge, Confirm, EventTabs, Header, HeatRows, Loading, Tie, Total, run } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import type { CategoryRow } from '@/lib/types';
 
@@ -69,18 +69,28 @@ function Draw({ v, c, isDir }: { v: EventView; c: CategoryRow; isDir: boolean })
   const heatIds = new Set(hs.map(h => h.id));
   const cut = isDir && next && roundDone ? v.cutLine(c.id, maxR, rounds[maxR].advance || 1) : null;
   const picked = chosen.filter(a => cut?.tied.includes(a));
-  const tieOpen = !!cut?.tied.length && picked.length < cut.places;
+  const tieOpen = !!cut && !tieSolved(cut, picked);
+  const tiedTotal = cut?.tied.length ? v.roundRanking(c.id, maxR).find(r => r.athleteId === cut.tied[0])?.total : null;
+  // Tocar a un rider lo elige; si ya no quedan plazas, sustituye al primero elegido. Con todos clasificados, empieza de nuevo.
+  const pick = (a: string) => {
+    if (!cut) return;
+    if (picked.length === cut.tied.length) setChosen([a]);
+    else setChosen(picked.includes(a) ? picked.filter(x => x !== a) : [...picked, a].slice(-cut.places));
+  };
   const untouched = hs.every(h => h.status === 'scheduled') && !v.b.scores.some(s => heatIds.has(s.heat_id));
   return (
     <>
       {isDir && (next || untouched) && <div className="bar">
-        {next && <button className="btn y" disabled={!roundDone || tieOpen} onClick={() => run(() => drawNextRound(v, c, picked), `${next.name} generada`)}>Generar {next.name} (pasan {cut?.tied.length ? cut.sure.length + picked.length : rounds[maxR].advance})</button>}
+        {next && <button className="btn y" disabled={!roundDone || tieOpen} onClick={() => run(() => drawNextRound(v, c, picked), `${next.name} generada`)}>Generar {next.name} (pasan {cut?.tied.length && !tieOpen ? cut.sure.length + picked.length : rounds[maxR].advance})</button>}
         {untouched && <button className="btn ghost" onClick={() => setAsk(true)}>Rehacer sorteo</button>}
       </div>}
       {cut && cut.tied.length > 0 && <div className="card" style={{ marginBottom: 12 }}>
         <h3>Empate en el corte</h3>
-        <p className="sub" style={{ marginTop: 6 }}>{cut.tied.length} riders empatan y {cut.places === 1 ? 'queda 1 plaza' : `quedan ${cut.places} plazas`}. Elige quién pasa según vuestro reglamento. Si pasan todos, márcalos a todos.</p>
-        <div className="chips">{cut.tied.map(a => <button key={a} className={`chip${picked.includes(a) ? ' on' : ''}`} aria-pressed={picked.includes(a)} onClick={() => setChosen(picked.includes(a) ? picked.filter(x => x !== a) : [...picked, a])}>{v.athleteName(a)}</button>)}</div>
+        <p className="sub" style={{ marginTop: 6 }}>{cut.tied.length} riders empatan y {cut.places === 1 ? 'queda 1 plaza. Elige a uno' : `quedan ${cut.places} plazas. Elige a ${cut.places}`} o clasifica a todos los empatados.</p>
+        <div className="chips">
+          {cut.tied.map(a => <button key={a} className={`chip${picked.includes(a) ? ' on' : ''}`} aria-pressed={picked.includes(a)} onClick={() => pick(a)}>{v.athleteName(a)}<mark className="tv">{fmt2(tiedTotal)}</mark></button>)}
+          <button className="btn ghost full" aria-pressed={picked.length === cut.tied.length} onClick={() => setChosen(cut.tied)}>{cut.tied.length === 2 ? 'Clasificar a ambos' : `Clasificar a los ${cut.tied.length}`}</button>
+        </div>
       </div>}
       {next && !roundDone && <p className="sub">Cuando terminen todas las series de {rounds[maxR].name} se podrá generar la {next.name} con los clasificados.</p>}
       <div className="rounds">{rounds.map(r => {
@@ -159,7 +169,7 @@ function RoundTable({ v, c }: { v: EventView; c: CategoryRow }) {
         <div className="group">{rows.map(x => (
           <div key={x.athleteId} className={`rk${adv === 0 && x.hasScores ? ` p${x.roundPosition}` : ''}`}><div className="pos">{x.hasScores && !x.out ? x.roundPosition : '–'}</div>
             <div><b>{v.athleteName(x.athleteId)}</b>{x.tied && <Tie />}<div className="sub">{v.heatName(v.b.heats.find(h => h.id === x.heatId)!)}{cut.sure.includes(x.athleteId) && <> · <b className="ok">Clasifica</b></>}{cut.tied.includes(x.athleteId) && <> · <b>Empate en el corte</b></>}</div></div>
-            <div className="tot">{x.out ? <Out s={x.out} /> : x.hasScores ? fmt2(x.total) : '–'}</div></div>
+            <div className="tot"><Total r={x} /></div></div>
         ))}</div>
       </div>
     );
@@ -179,7 +189,7 @@ function Result({ v, c }: { v: EventView; c: CategoryRow }) {
         return (
           <div key={r.athleteId} className={`rk${r.hasScores ? ` p${r.finalPosition}` : ''}`}><div className="pos">{(r.hasScores && r.finalPosition) || '–'}</div>
             <div><b>{a?.name}</b>{r.tied && <Tie />}<div className="sub">{[a?.club, rounds[r.roundIdx]?.name].filter(Boolean).join(' · ')}</div></div>
-            <div className="tot">{r.out ? <Out s={r.out} /> : r.hasScores ? fmt2(r.total) : '–'}</div></div>
+            <div className="tot"><Total r={r} /></div></div>
         );
       })}</div>
     </>
