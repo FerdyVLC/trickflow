@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { fmt2, type EventView } from '@/lib/derive';
-import { PRESETS, rankSubset, tieSolved, type PresetKey } from '@/lib/scoring';
+import { PRESETS, tieSolved, type PresetKey } from '@/lib/scoring';
 import {
   addAthletes, clearDraw, deleteCategory, drawFirstRound, drawNextRound, removeAthlete, reorderAthletes, saveCategory, updateAthlete, type CategoryDraft, type RoundFormat,
 } from '@/lib/actions';
@@ -203,7 +203,7 @@ function RoundTable({ v, c }: { v: EventView; c: CategoryRow }) {
 }
 
 function Result({ v, c }: { v: EventView; c: CategoryRow }) {
-  const res = v.result(c.id);
+  const res = v.standing(c.id);
   if (!res.length) return <div className="empty card"><Icon n="trophy" />Los resultados aparecen en cuanto haya notas.</div>;
   const rounds = v.rounds(c.id);
   const fin = v.finished(c.id);
@@ -212,7 +212,7 @@ function Result({ v, c }: { v: EventView; c: CategoryRow }) {
     <div className="group">{rows.map(r => {
       const a = v.athlete(r.athleteId);
       return (
-        <div key={r.athleteId} className={`rk${r.hasScores ? ` p${r.finalPosition}` : ''}`}><div className="pos">{(r.hasScores && r.finalPosition) || '–'}</div>
+        <div key={r.athleteId} className={`rk${r.finalPosition ? ` p${r.finalPosition}` : ''}`}><div className="pos">{r.finalPosition || '–'}</div>
           <div>{a?.rider_id ? <Link className="rl" href={`/r/${a.rider_id}`}><b>{a.name}</b></Link> : <b>{a?.name}</b>}{r.tied && <Tie />}<div className="sub">{[a?.club, rounds[r.roundIdx]?.name].filter(Boolean).join(' · ')}</div></div>
           <div className="tot"><Total r={r} /></div></div>
       );
@@ -222,7 +222,7 @@ function Result({ v, c }: { v: EventView; c: CategoryRow }) {
     <>
       <p className="sub">{fin ? v.b.event.results_at ? 'Resultado oficial publicado.' : 'Resultado final.' : 'Resultado provisional: la competición sigue en curso.'} Se ordena por la ronda más avanzada que alcanzó cada rider y después por nota.</p>
       {divs.length ? <>
-        {divs.map(d => <section key={d ?? ''}><div className="sec"><h3>{d ?? 'Sin subcategoría'}</h3></div>{list(rankSubset(res.filter(r => v.division(r.athleteId) === d)))}</section>)}
+        {divs.map(d => <section key={d ?? ''}><div className="sec"><h3>{d ?? 'Sin subcategoría'}</h3></div>{list(v.standing(c.id, d))}</section>)}
         <div className="sec"><h3>Todos juntos</h3></div>
       </> : null}
       {list(res)}

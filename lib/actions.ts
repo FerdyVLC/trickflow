@@ -2,10 +2,11 @@
 // Escrituras del cliente. La seguridad la imponen las políticas RLS de Supabase.
 import { supabase } from './supabase';
 import { PRESETS, heatSizeFor, snakeSeed, tieSolved, type OutStatus, type PresetKey } from './scoring';
-import type { EventView, OfficialRow } from './derive';
+import { loadBundle } from './load';
+import { EventView, type OfficialRow } from './derive';
 import { DEFAULT_POINTS } from './season';
 import type { PlanItem } from './schedule';
-import type { CategoryRow, CircuitEventRow, CircuitRow, EntryStatus, EventRow, HeatRow, RegistrationRow, RegistrationStatus, ResultDbRow, RiderRow, Role } from './types';
+import type { CategoryRow, CircuitEventRow, CircuitRiderRow, CircuitRow, EntryStatus, EventRow, HeatRow, RegistrationRow, RegistrationStatus, ResultDbRow, RiderRow, Role } from './types';
 
 async function ok<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
   const { data, error } = await p;
@@ -192,22 +193,56 @@ export async function publishResults(eventId: string, rows: OfficialRow[]) { awa
 
 export async function loadCircuits() { return ok(supabase().from('circuits').select('*').order('created_at', { ascending: false })) as Promise<CircuitRow[]>; }
 export async function loadCircuit(id: string) {
-  const [circuit, events] = await Promise.all([
+  const [circuit, events, roster] = await Promise.all([
     ok(supabase().from('circuits').select('*').eq('id', id).maybeSingle()) as Promise<CircuitRow | null>,
     ok(supabase().from('circuit_events').select('*, event:events(id,name,starts_on,results_at,published)').eq('circuit_id', id)) as unknown as Promise<CircuitEventRow[]>,
+    pages<CircuitRiderRow>((a, b) => supabase().from('circuit_riders').select('rider_id, rider:riders(id,name,club)', { count: 'exact' }).eq('circuit_id', id).order('rider_id').range(a, b)),
   ]);
-  if (!circuit) throw new Error('Ranking no encontrado');
+  if (!circuit) throw new Error('Liga no encontrada');
   events.sort((a, b) => (a.event?.starts_on ?? '9').localeCompare(b.event?.starts_on ?? '9'));
-  return { circuit, events, results: await loadResults(events.map(e => e.event_id)) };
+  const ids = events.map(e => e.event_id);
+  const [results, started] = await Promise.all([loadResults(ids),
+    ids.length ? pages<{ event_id: string; category_id: string }>((a, b) => supabase().from('heats').select('event_id,category_id', { count: 'exact' }).in('event_id', ids).in('status', ['live', 'done']).order('id').range(a, b)) : []]);
+  // Competiciones con alguna categoría empezada que aún no tiene resultado oficial
+  const official = new Set(results.map(r => r.category_id));
+  return { circuit, events, roster, results, open: [...new Set(started.filter(h => !official.has(h.category_id)).map(h => h.event_id))] };
+}
+/** Cómo van ahora mismo las competiciones sin resultado oficial. */
+export async function loadProvisional(d: { open: string[]; results: ResultDbRow[] }): Promise<ResultDbRow[]> {
+  const official = new Set(d.results.map(r => r.category_id));
+  return (await Promise.all(d.open.map(id => loadBundle(supabase(), id)))).flatMap(b => (b ? new EventView(b).provisional(official) : []));
 }
 export async function createCircuit(name: string) { return (await ok(supabase().from('circuits').insert({ name, points: DEFAULT_POINTS }).select('id').single()) as { id: string }).id; }
-/** Guarda los ajustes y deja en el ranking solo los eventos de la lista. */
+/** Guarda los ajustes y deja en la liga solo los eventos de la lista. */
 export async function saveCircuit(id: string, patch: Partial<CircuitRow>, before: string[], events: { event_id: string; weight: number }[]) {
   await ok(supabase().from('circuits').update(patch).eq('id', id));
   const gone = before.filter(x => !events.some(e => e.event_id === x));
   if (events.length) await ok(supabase().from('circuit_events').upsert(events.map(e => ({ circuit_id: id, ...e }))));
   if (gone.length) await ok(supabase().from('circuit_events').delete().eq('circuit_id', id).in('event_id', gone));
 }
+/** Ligas de un organizador, con lo que hace falta para saber si un evento está en ellas. */
+export async function loadLeaguesOf(userId: string, eventId: string) {
+  const list = await ok(supabase().from('circuits').select('id,name,circuit_events(event_id)').eq('owner_id', userId).eq('circuit_events.event_id', eventId).order('created_at', { ascending: false })) as unknown as { id: string; name: string; circuit_events: unknown[] }[];
+  return list.map(c => ({ id: c.id, name: c.name, on: c.circuit_events.length > 0 }));
+}
+export async function setInLeague(circuitId: string, eventId: string, on: boolean) {
+  const t = supabase().from('circuit_events');
+  await ok(on ? t.insert({ circuit_id: circuitId, event_id: eventId }) : t.delete().match({ circuit_id: circuitId, event_id: eventId }));
+}
+/** Fichas que compiten en los eventos de la liga, con el número de eventos de cada una. */
+export async function loadCompeting(eventIds: string[]) {
+  const rows = eventIds.length ? await pages<{ event_id: string; rider: Pick<RiderRow, 'id' | 'name' | 'club'> | null }>((a, b) => supabase().from('athletes').select('event_id, rider:riders(id,name,club)', { count: 'exact' }).in('event_id', eventIds).order('id').range(a, b)) : [];
+  const m = new Map<string, { id: string; name: string; club: string | null; events: Set<string> }>();
+  for (const { event_id, rider } of rows) if (rider) { if (!m.has(rider.id)) m.set(rider.id, { ...rider, events: new Set() }); m.get(rider.id)!.events.add(event_id); }
+  return [...m.values()].map(r => ({ ...r, events: r.events.size }));
+}
+export async function setMembersOnly(circuitId: string, on: boolean) { await ok(supabase().from('circuits').update({ members_only: on }).eq('id', circuitId)); }
+export async function addToLeague(circuitId: string, riderIds: string[]) {
+  if (riderIds.length) await ok(supabase().from('circuit_riders').upsert(riderIds.map(rider_id => ({ circuit_id: circuitId, rider_id })), { ignoreDuplicates: true }));
+}
+export async function removeFromLeague(circuitId: string, riderId: string) { await ok(supabase().from('circuit_riders').delete().match({ circuit_id: circuitId, rider_id: riderId })); }
+/** Apunta a un patinador por su nombre. Si aún no tiene ficha, la crea y se enlazará sola cuando compita. */
+export async function addRiderByName(circuitId: string, name: string, club: string) { await ok(supabase().rpc('add_circuit_rider', { c: circuitId, rider_name: name, rider_club: club })); }
 export async function deleteCircuit(id: string) { await ok(supabase().from('circuits').delete().eq('id', id)); }
 export async function loadMyEvents(userId: string) {
   return ok(supabase().from('events').select('id,name,starts_on,results_at,published').eq('owner_id', userId).order('starts_on')) as unknown as Promise<NonNullable<CircuitEventRow['event']>[]>;

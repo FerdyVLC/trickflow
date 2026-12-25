@@ -1,9 +1,9 @@
 import {
-  ScoreIndex, athleteTotal, rankSubset, categoryResult, cutLine, heatRanking, rideLabels, roundRanking, formatCode, type Format, type HeatRef, type Need, type Outs, type OutStatus, type Rules,
+  ScoreIndex, athleteTotal, rankSubset, categoryResult, currentStandings, cutLine, heatRanking, rideLabels, roundRanking, formatCode, type Format, type HeatRef, type Need, type Outs, type OutStatus, type Rules,
 } from './scoring';
 import { cleanPlan, computePlan, timeOn, type Block, type PlanItem, type PlanRound } from './schedule';
 import { regState } from './registration';
-import type { CategoryRow, EventBundle, HeatRow, Role, RoundRow } from './types';
+import type { CategoryRow, EventBundle, HeatRow, ResultDbRow, Role, RoundRow } from './types';
 
 /** Fila del resultado oficial, tal como se publica. */
 export interface OfficialRow { athlete_id: string; label: string; position: number | null; total: number; out: OutStatus | null; tied: boolean }
@@ -70,6 +70,12 @@ export class EventView {
   heatRanking(h: HeatRow) { return heatRanking(this.rules, this.heatFormat(h), this.idx, h.id, this.heatAthletes(h.id), this.outs(h.id)); }
   roundRanking(catId: string, roundIdx: number) { return roundRanking(this.rules, fmtOf(this.category(catId)!), this.idx, this.heatRefs(catId), roundIdx); }
   result(catId: string) { return categoryResult(this.rules, fmtOf(this.category(catId)!), this.idx, this.heatRefs(catId)); }
+  /** Clasificación ahora mismo, de toda la categoría o de una subcategoría. finalPosition 0 = sin puesto. */
+  standing(catId: string, division?: string | null) {
+    const only = (a: string) => division === undefined || this.division(a) === division;
+    if (this.finished(catId)) return rankSubset(this.result(catId).filter(r => only(r.athleteId))).map(r => (r.hasScores ? r : { ...r, finalPosition: 0 }));
+    return currentStandings(this.rules, fmtOf(this.category(catId)!), this.idx, this.heatRefs(catId), only);
+  }
   status(): HeatRow['status'] {
     const hs = this.b.heats;
     if (hs.some(h => h.status === 'live')) return 'live';
@@ -89,6 +95,17 @@ export class EventView {
         const rows = divs.length ? rankSubset(res.filter(r => this.division(r.athleteId) === d)) : res;
         return rows.map(r => { const ranked = r.hasScores && !r.out; return { athlete_id: r.athleteId, label: d ?? c.name, position: ranked ? r.finalPosition : null, total: r.total, out: r.out ?? null, tied: ranked && r.tied }; });
       });
+    });
+  }
+  /** Resultado provisional de las categorías empezadas, salvo las que ya tienen resultado oficial. */
+  provisional(official: Set<string>): ResultDbRow[] {
+    return this.categories().filter(c => !official.has(c.id)).flatMap(c => {
+      const divs = this.divisions(c.id);
+      return (divs.length ? divs : [undefined]).flatMap(d => this.standing(c.id, d).map(r => {
+        const a = this.athlete(r.athleteId)!;
+        return { event_id: c.event_id, category_id: c.id, athlete_id: a.id, label: d ?? c.name, position: r.finalPosition || null, total: r.total, out: r.out, tied: r.tied, provisional: true,
+          athlete: { rider_id: a.rider_id, name: a.name, club: a.club } };
+      }));
     });
   }
   /** Momento en el que está el evento, en una palabra. */

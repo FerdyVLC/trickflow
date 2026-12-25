@@ -222,6 +222,33 @@ export function rankSubset(rows: ResultRow[]): ResultRow[] {
 }
 
 /**
+ * Clasificación en cualquier momento de la competición. finalPosition 0 = aún sin puesto.
+ * Quien ya está en una ronda pero todavía no tiene nota va detrás de los que sí la tienen y delante de los
+ * eliminados, en el orden en que quedó en las rondas anteriores.
+ * only: para clasificar solo una parte, por ejemplo una subcategoría.
+ */
+export function currentStandings(rules: Rules, f: Format, idx: ScoreIndex, heats: HeatRef[], only: (athleteId: string) => boolean = () => true): ResultRow[] {
+  const rows = rankSubset(categoryResult(rules, f, idx, heats).filter(r => only(r.athleteId)));
+  const out: ResultRow[] = [];
+  let placed = 0;
+  for (const round of [...new Set(rows.map(r => r.roundIdx))]) {
+    const own = rows.filter(r => r.roundIdx === round), scored = own.filter(r => r.hasScores && !r.out), waiting = own.filter(r => !r.hasScores && !r.out);
+    out.push(...scored);
+    placed += scored.length;
+    if (round > 0 && waiting.length) {
+      const before = new Map(currentStandings(rules, f, idx, heats.filter(h => h.roundIdx < round), only).map(r => [r.athleteId, r.finalPosition || Infinity]));
+      const prev = (r: ResultRow) => before.get(r.athleteId) ?? Infinity; // sin puesto previo: entró directo en esta ronda
+      waiting.sort((a, b) => (prev(a) === prev(b) ? 0 : prev(a) - prev(b)));
+      let pos = 0;
+      waiting.forEach((r, i) => { if (!i || prev(r) !== prev(waiting[i - 1])) pos = placed + i + 1; out.push({ ...r, finalPosition: pos }); });
+      placed += waiting.length;
+    } else out.push(...waiting.map(r => ({ ...r, finalPosition: 0 })));
+    out.push(...own.filter(r => r.out));
+  }
+  return out;
+}
+
+/**
  * Reparte riders (mejor primero) en series en serpiente para equilibrarlas.
  * Dentro de cada serie el orden de salida es inverso: el mejor sale el último.
  */

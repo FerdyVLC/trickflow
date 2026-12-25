@@ -1,4 +1,4 @@
-// Ranking de temporada: puntos por puesto final, con peso por evento. Sin dependencias, para poder probarlo.
+// Ranking de una liga: puntos por puesto final, con peso por evento. Sin dependencias, para poder probarlo.
 import type { CircuitRow, ResultDbRow } from './types';
 
 /** Reparto por defecto, el mismo que usa Liveheats para los puestos 1 a 50. */
@@ -12,7 +12,7 @@ export const nameKey = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
 export interface SeasonEvent { id: string; weight: number }
-export interface EventPoints { eventId: string; position: number; points: number; counts: boolean }
+export interface EventPoints { eventId: string; position: number; points: number; counts: boolean; provisional: boolean }
 export interface SeasonRow { id: string; name: string; club: string | null; total: number; position: number; tied: boolean; results: EventPoints[] }
 export interface ClubRow { key: string; name: string; total: number; position: number; tied: boolean; riders: number }
 export interface SeasonCategory { key: string; label: string; rows: SeasonRow[] }
@@ -37,7 +37,8 @@ function rank<T extends { total: number; position: number; tied: boolean; name: 
   return rows;
 }
 
-export function season(rules: Rules, events: SeasonEvent[], results: ResultDbRow[]): { categories: SeasonCategory[]; clubs: ClubRow[] } {
+/** only: riders que suman; null = todos los que compiten. */
+export function season(rules: Rules, events: SeasonEvent[], results: ResultDbRow[], only: Set<string> | null = null): { categories: SeasonCategory[]; clubs: ClubRow[] } {
   const order = new Map(events.map((e, i) => [e.id, i])), weight = new Map(events.map(e => [e.id, Number(e.weight)]));
   const cats = new Map<string, { label: string; riders: Map<string, SeasonRow> }>();
   const clubOf = new Map<string, string | null>(); // club con el que compitió en cada resultado
@@ -46,13 +47,14 @@ export function season(rules: Rules, events: SeasonEvent[], results: ResultDbRow
     const label = targetLabel(rules.category_map, r.label);
     if (label == null) continue;
     const key = nameKey(label), id = r.athlete.rider_id ?? r.athlete_id;
+    if (only && !only.has(id)) continue;
     if (!cats.has(key)) cats.set(key, { label, riders: new Map() });
     const riders = cats.get(key)!.riders;
     const row = riders.get(id) ?? { id, name: '', club: null, total: 0, position: 0, tied: false, results: [] };
     riders.set(id, row);
     // El nombre y el club son los del último evento
     row.name = r.athlete.name; row.club = r.athlete.club ?? row.club;
-    const x: EventPoints = { eventId: r.event_id, position: r.position, points: pointsFor(rules.points, r.position, weight.get(r.event_id)!), counts: true };
+    const x: EventPoints = { eventId: r.event_id, position: r.position, points: pointsFor(rules.points, r.position, weight.get(r.event_id)!), counts: true, provisional: !!r.provisional };
     // Dos categorías del mismo evento que cuentan como una: vale su mejor resultado
     const i = row.results.findIndex(y => y.eventId === x.eventId);
     if (i >= 0 && row.results[i].points >= x.points) continue;

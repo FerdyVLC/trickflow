@@ -56,7 +56,7 @@ export function EventTabs({ id, active }: { id: string; active: '' | 'categorias
 export function MainTabs({ active }: { active: 'eventos' | 'rankings' | 'nuevo' | 'cuenta' }) {
   return <Tabs label="Principal" items={[
     { href: '/', name: 'Eventos', icon: 'calendar', on: active === 'eventos' },
-    { href: '/rankings', name: 'Rankings', icon: 'trophy', on: active === 'rankings' },
+    { href: '/rankings', name: 'Ligas', icon: 'trophy', on: active === 'rankings' },
     { href: '/nuevo', name: 'Nuevo', icon: 'plus', on: active === 'nuevo' },
     { href: '/cuenta', name: 'Cuenta', icon: 'user', on: active === 'cuenta' },
   ]} />;

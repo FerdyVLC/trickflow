@@ -3,7 +3,7 @@ import type { EventView } from './derive';
 import { ENTRY_LABEL } from './registration';
 import type { season } from './season';
 import type { RegistrationRow } from './types';
-import { OUT_LABEL, rankSubset, rideLabels, rideValue } from './scoring';
+import { OUT_LABEL, rideLabels, rideValue } from './scoring';
 
 type Cell = string | number | null | undefined;
 const num = (x: number) => String(x).replace('.', ',');
@@ -20,14 +20,14 @@ export function toCsv(rows: Cell[][]): string {
 }
 
 export function resultsCsv(v: EventView): string {
-  const rows: Cell[][] = [['Categoría', 'Puesto', 'Rider', 'Club', 'Subcategoría', 'Puesto en su subcategoría', 'Última ronda', 'Total', 'Estado']];
+  const rows: Cell[][] = [['Categoría', 'Puesto', 'Rider', 'Club', 'Subcategoría', 'Puesto en su subcategoría', 'Última ronda', 'Total', 'Estado', 'Situación']];
   for (const c of v.categories()) {
-    const res = v.result(c.id), rounds = v.rounds(c.id);
-    const own = new Map(v.divisions(c.id).flatMap(d => rankSubset(res.filter(r => v.division(r.athleteId) === d))).map(r => [r.athleteId, r.finalPosition]));
+    const res = v.standing(c.id), rounds = v.rounds(c.id);
+    const own = new Map(v.divisions(c.id).flatMap(d => v.standing(c.id, d)).map(r => [r.athleteId, r.finalPosition]));
     for (const r of res) {
       const a = v.athlete(r.athleteId);
       const scored = r.hasScores && !r.out;
-      rows.push([c.name, scored ? r.finalPosition : null, a?.name, a?.club, a?.division, scored ? own.get(r.athleteId) : null, rounds[r.roundIdx]?.name, scored ? r.total : null, r.out ? OUT_LABEL[r.out] : r.tied ? 'Empate' : null]);
+      rows.push([c.name, r.finalPosition || null, a?.name, a?.club, a?.division, own.get(r.athleteId) || null, rounds[r.roundIdx]?.name, scored ? r.total : null, r.out ? OUT_LABEL[r.out] : r.tied ? 'Empate' : null, v.finished(c.id) ? 'Final' : 'Provisional']);
     }
   }
   return toCsv(rows);
@@ -46,10 +46,13 @@ export function registrationsCsv(v: EventView, regs: RegistrationRow[]): string 
       ...fields.map(f => r.answers[f.id]), new Date(r.created_at).toLocaleString('es-ES')]))]);
 }
 
-export function seasonCsv(s: ReturnType<typeof season>, events: { id: string; name: string }[]): string {
-  return toCsv([['Categoría', 'Puesto', 'Rider', 'Club', 'Puntos', ...events.map(e => e.name)],
+/** Con resultados provisionales, lo dice en la cabecera de cada evento sin terminar. */
+export function seasonCsv(s: ReturnType<typeof season>, events: { id: string; name: string; provisional: boolean }[]): string {
+  return toCsv([['Categoría', 'Puesto', 'Rider', 'Club', 'Puntos', ...events.map(e => (e.provisional ? `${e.name} (provisional)` : e.name))],
     ...s.categories.flatMap(c => c.rows.map(r => [c.label, r.position, r.name, r.club, r.total, ...events.map(e => r.results.find(x => x.eventId === e.id)?.points)]))]);
 }
+
+export const clubsCsv = (s: ReturnType<typeof season>) => toCsv([['Puesto', 'Club', 'Puntos', 'Riders'], ...s.clubs.map(c => [c.position, c.name, c.total, c.riders])]);
 
 /** Una fila por rider y ride, con la nota de cada juez del panel. */
 export function scoresCsv(v: EventView): string {

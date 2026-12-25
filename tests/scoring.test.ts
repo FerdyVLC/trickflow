@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ScoreIndex, athleteTotal, categoryResult, cutLine, heatRanking, heatSizeFor, tieSolved, parseScore, rideValue, rideWarning, rankSubset, roundRanking, snakeSeed,
+  ScoreIndex, athleteTotal, categoryResult, currentStandings, cutLine, heatRanking, heatSizeFor, tieSolved, parseScore, rideValue, rideWarning, rankSubset, roundRanking, snakeSeed,
   type Format, type Rules, type ScoreRow, type HeatRef,
 } from '../lib/scoring';
 
@@ -233,5 +233,24 @@ describe('panel y avisos al juez principal', () => {
     expect(rideWarning(rules, park, 'R', rideValue(rules, two(50, 65), 'h', 'a', 0))).toEqual({ missing: ['j3'], spread: null });
     expect(rideWarning(rules, park, 'R', rideValue(rules, two(50, 66), 'h', 'a', 0))).toEqual({ missing: ['j3'], spread: 16 });
     expect(rideWarning(rules, { ...street, maxTrick: 20 }, 'T', rideValue({ ...rules, panelSize: 2 }, two(10, 14), 'h', 'a', 0))).toEqual({ missing: [], spread: 4 });
+  });
+});
+
+describe('clasificación con la competición a medias', () => {
+  const semi: HeatRef = { id: 's', roundIdx: 0, number: 1, athleteIds: ['a', 'b', 'c', 'd', 'e'], outs: { e: 'dns' } };
+  const fin: HeatRef = { id: 'f', roundIdx: 1, number: 1, athleteIds: ['z', 'c', 'b', 'a'] };
+  const sc = [['a', 80], ['b', 70], ['c', 60], ['d', 50]].flatMap(([a, x]) => rows('s', a as string, [[x, x, x] as number[]]));
+  const places = (extra: ScoreRow[], heats: HeatRef[], only?: (a: string) => boolean) => currentStandings(rules, park, new ScoreIndex([...sc, ...extra]), heats, only).map(r => [r.athleteId, r.finalPosition]);
+  it('en la primera ronda, quien no tiene nota no tiene puesto', () => {
+    expect(places([], [{ ...semi, athleteIds: ['x', ...semi.athleteIds] }])).toEqual([['a', 1], ['b', 2], ['c', 3], ['d', 4], ['x', 0], ['e', 0]]);
+  });
+  it('con la final sorteada, los finalistas mantienen su orden y quien entra directo va detrás de ellos', () => {
+    expect(places([], [semi, fin])).toEqual([['a', 1], ['b', 2], ['c', 3], ['z', 4], ['d', 5], ['e', 0]]);
+  });
+  it('en la final, primero los que ya tienen nota', () => {
+    expect(places(rows('f', 'c', [[40, 40, 40]]), [semi, fin])).toEqual([['c', 1], ['a', 2], ['b', 3], ['z', 4], ['d', 5], ['e', 0]]);
+  });
+  it('clasifica solo una subcategoría', () => {
+    expect(places([], [semi, fin], a => a !== 'a')).toEqual([['b', 1], ['c', 2], ['z', 3], ['d', 4], ['e', 0]]);
   });
 });
