@@ -110,6 +110,7 @@ function Form({ v }: { v: EventView }) {
           <input id="rg" type="text" required maxLength={100} value={d.guardian} onChange={txt('guardian')} /></>}
         <label className="f" htmlFor="re">Email</label>
         <input id="re" type="email" required maxLength={200} autoComplete="email" value={d.email} onChange={txt('email')} />
+        <p className="hint" style={{ margin: '6px 0 0' }}>Aquí te llega la confirmación y el enlace para cancelar.</p>
         <label className="f" htmlFor="rp">Teléfono (opcional)</label>
         <input id="rp" type="text" inputMode="tel" maxLength={40} autoComplete="tel" value={d.phone} onChange={txt('phone')} />
         {(ev.reg_fields ?? []).map(f => <div key={f.id}><label className="f" htmlFor={`x${f.id}`}>{f.label}{!f.required && ' (opcional)'}</label>
@@ -135,16 +136,16 @@ function Mine({ v, token, open }: { v: EventView; token: string; open: boolean }
     try { if (navigator.share) await navigator.share({ title: `Inscripción de ${s!.name}`, url }); else { await navigator.clipboard.writeText(url); toast('Enlace copiado'); } }
     catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo copiar el enlace', true); }
   }
-  const text = { confirmed: 'Tiene plaza.', pending: 'La organización tiene que confirmarla.', waitlist: '', cancelled: 'Ya no compite en esta categoría.' };
+  const text = { confirmed: 'Tiene plaza.', pending: 'La organización tiene que confirmarla. Te avisamos por email.', waitlist: '', cancelled: 'Ya no compite en esta categoría.' };
   return (
     <>
       <h2>{s.name}</h2>
       <div className="group" style={{ marginTop: 12 }}>{s.entries.map(x => (
-        <div key={x.category_id} className="item"><span className="tx"><b>{x.category}</b><span className="sub">{x.status === 'waitlist' ? `Puesto ${x.place} de la lista de espera. ${v.b.event.reg_approval ? 'La organización avisará si queda plaza.' : 'Si queda plaza, entra solo.'}` : text[x.status]}</span></span>
+        <div key={x.category_id} className="item"><span className="tx"><b>{x.category}</b><span className="sub">{x.status === 'waitlist' ? `Puesto ${x.place} de la lista de espera. ${v.b.event.reg_approval ? 'Te avisamos por email si la organización le da plaza.' : 'Si queda plaza, entra solo y te avisamos por email.'}` : text[x.status]}</span></span>
           <span className={`st${x.status === 'cancelled' ? ' done' : ''}`}>{ENTRY_LABEL[x.status]}</span>
           {x.status !== 'cancelled' && !x.drawn && <button className="lnk" aria-label={`Cancelar ${x.category}`} onClick={() => setAsk(x.category_id)}>Cancelar</button>}</div>
       ))}</div>
-      <div className="note" style={{ marginTop: 16 }}><b>Guarda este enlace.</b> Sirve para ver o cancelar la inscripción desde cualquier móvil, y no se envía por email. No lo publiques: quien lo tenga puede cancelarla.</div>
+      <div className="note" style={{ marginTop: 16 }}><b>Guarda este enlace.</b> Sirve para ver o cancelar la inscripción desde cualquier móvil. También te lo mandamos por email; si no lo ves, mira en el correo no deseado. No lo publiques: quien lo tenga puede cancelarla.</div>
       <div className="bar"><button className="btn y" onClick={share}><Icon n="share" />Guardar enlace</button>
         {open && <Link className="btn ghost" href={`/e/${v.b.event.id}/inscripcion`}>Apuntar a otro rider</Link>}</div>
       {v.b.event.reg_info && <div className="card info">{v.b.event.reg_info}</div>}

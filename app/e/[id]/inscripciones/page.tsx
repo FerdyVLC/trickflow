@@ -4,12 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import type { EventView } from '@/lib/derive';
-import { ENTRY_LABEL, ageOn, fromLocalInput, refDate, regState, toLocalInput } from '@/lib/registration';
-import { deleteRegistration, deleteRegistrations, loadRegistrations, saveRegistrationRules, setPaid, setRegistration } from '@/lib/actions';
+import { ENTRY_LABEL, ageOn, emailState, fromLocalInput, refDate, regState, toLocalInput } from '@/lib/registration';
+import { deleteRegistration, deleteRegistrations, loadEmails, loadRegistrations, saveRegistrationRules, setPaid, setRegistration } from '@/lib/actions';
 import { download, fileName, registrationsCsv } from '@/lib/export';
 import { Confirm, EventHeader, EventTabs, Loading, run, toast } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import type { EntryStatus, RegField, RegistrationRow } from '@/lib/types';
+import type { EmailRow, EntryStatus, RegField, RegistrationRow } from '@/lib/types';
 
 export default function Registrations() {
   const { id } = useParams<{ id: string }>();
@@ -37,9 +37,10 @@ const FILTERS: [EntryStatus | '', string][] = [['', 'Todas'], ['pending', 'Pendi
 function List({ v, onChange, goSettings }: { v: EventView; onChange: () => void; goSettings: () => void }) {
   const ev = v.b.event;
   const [regs, setRegs] = useState<RegistrationRow[] | null>(null);
+  const [mails, setMails] = useState<EmailRow[]>([]);
   const [st, setSt] = useState<EntryStatus | ''>(''), [cat, setCat] = useState('');
   const [del, setDel] = useState<string | null>(null);
-  const load = useCallback(async () => { await run(async () => setRegs(await loadRegistrations(ev.id))); }, [ev.id]);
+  const load = useCallback(async () => { await run(async () => setRegs(await loadRegistrations(ev.id))); loadEmails(ev.id, ['registration', 'place']).then(setMails, () => undefined); }, [ev.id]);
   // Con cada alta confirmada cambia la lista de riders: se vuelve a leer también la de inscripciones
   const riders = v.b.athletes.length;
   useEffect(() => { load(); }, [load, riders]);
@@ -78,7 +79,7 @@ function List({ v, onChange, goSettings }: { v: EventView; onChange: () => void;
                 {r.club && <><dt>Club</dt><dd>{r.club}</dd></>}
                 {r.spanish_id != null && <><dt>DNI español</dt><dd>{r.spanish_id ? 'Sí' : 'No'}</dd></>}
                 {r.guardian && <><dt>Tutor</dt><dd>{r.guardian}</dd></>}
-                <dt>Email</dt><dd><a href={`mailto:${r.email}`}>{r.email}</a></dd>
+                <dt>Email</dt><dd><a href={`mailto:${r.email}`}>{r.email}</a>{(m => m && <span className="sub"><br />{emailState(m)}</span>)(mails.find(x => x.registration_id === r.id))}</dd>
                 {r.phone && <><dt>Teléfono</dt><dd>{r.phone}</dd></>}
                 {(ev.reg_fields ?? []).filter(f => r.answers[f.id]).map(f => <FieldRow key={f.id} label={f.label} value={r.answers[f.id]} />)}</dl>
               <label className="toggle">Pagado<input type="checkbox" checked={r.paid} onChange={e => act(() => setPaid(r.id, e.target.checked))} /></label>

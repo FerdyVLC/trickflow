@@ -22,6 +22,8 @@ export interface EventRow {
 export interface RegField { id: string; label: string; required: boolean }
 export interface MemberRow { event_id: string; user_id: string; role: Role; display_name: string }
 export interface InviteRow { id: string; event_id: string; email: string; role: Role; display_name: string }
+/** Email automático a alguien del evento. Sin fecha de envío ni de fallo, sigue en la cola. */
+export interface EmailRow { to_email: string; registration_id: string | null; created_at: string; sent_at: string | null; failed_at: string | null }
 export interface CategoryRow {
   id: string; event_id: string; name: string; position: number; preset: PresetKey; runs: number; tricks: number;
   count_runs: number; count_tricks: number; heat_minutes: number;

@@ -136,7 +136,7 @@ export const GUIDES: Guide[] = [
         title: '4. Invita a los jueces',
         steps: [
           s('En **Gestión**, pestaña **Jueces**, escribe nombre y email de cada uno, y elige su papel.'),
-          s('La app no les avisa. En la pestaña **General**, abre **Enlace para el público**, pulsa **Copiar el enlace para los jueces** y mándaselo tú.'),
+          s('Al pulsar **Invitar** les llega un email con el enlace. Quien no tiene cuenta sale en **Invitados sin cuenta**: ahí ves si el email ha salido y puedes **Reenviar**. Si prefieres mandarlo tú, está en la pestaña **General**, en **Enlace para el público**, con **Copiar el enlace para los jueces**.'),
           s('Tienen que entrar con el mismo email que has puesto. Pídeles que lo hagan días antes.'),
         ],
         table: { head: ['Papel', 'Qué hace'], rows: [['Juez del panel', 'Pone notas, y son las que hacen la media.'], ['Juez principal', 'Inicia y cierra series, lleva el cronómetro y corrige o aprueba notas. No puntúa.'], ['Director', 'Lo configura todo y también puede hacer de juez principal.']] },
@@ -145,7 +145,7 @@ export const GUIDES: Guide[] = [
         title: '5. Apunta a los riders',
         points: [
           '**A mano:** en la pestaña **Riders** de cada categoría, de uno en uno o con **Pegar una lista de riders**.',
-          '**Inscripción online:** en **Gestión**, abre **Inscripciones** y después **Ajustes**. Eliges plazos, edades, plazas y si confirmas tú cada una. La app no cobra: el pago se marca a mano.',
+          '**Inscripción online:** en **Gestión**, abre **Inscripciones** y después **Ajustes**. Eliges plazos, edades, plazas y si confirmas tú cada una. La app no cobra: el pago se marca a mano. Quien se inscribe recibe un email con su enlace, y otro si consigue plaza después.',
           'Si varias categorías compiten juntas, usa una sola y pon a cada rider su subcategoría. Comparten series y cada una tiene su resultado.',
         ],
       },
@@ -216,7 +216,7 @@ export const GUIDES: Guide[] = [
       {
         title: 'Antes del evento',
         steps: [
-          s('Abre el enlace que te ha pasado la organización y entra con el email con el que te han invitado.'),
+          s('Abre el enlace del email de invitación, o el que te pase la organización, y entra con el email con el que te han invitado.'),
           s('Si no tienes cuenta, pulsa **Crear cuenta** con ese mismo email. Puede llegarte un mensaje para confirmarla.'),
           s('Tiene que salir «Esperando a que empiece una serie». Si pone que no estás en el panel, avisa al director.'),
           s('Lleva el móvil cargado. En [Cuenta](/cuenta) tienes cómo añadir TrickFlow a la pantalla de inicio.'),
@@ -289,6 +289,7 @@ export const GUIDES: Guide[] = [
     sections: [
       { title: 'Un juez ve «No estás en el panel de este evento»', points: ['Ha entrado con un email distinto al de la invitación. El director puede invitar al email que sale en esa pantalla, desde **Gestión**, pestaña **Jueces**.'] },
       { title: 'Un juez no ve ninguna serie', points: ['Es lo normal hasta que el juez principal pulsa **Iniciar serie**.', 'Si ya está iniciada, que cierre la app y la vuelva a abrir.'] },
+      { title: 'A alguien no le llega la invitación o la confirmación de su inscripción', points: ['Que mire en la carpeta de correo no deseado.', 'Comprueba que la dirección está bien escrita. En **Gestión** ves si el email ha salido: los de los jueces en la pestaña **Jueces** y los de los riders en **Inscripciones**, al abrir su nombre.', 'La app envía como mucho 80 al día. Los que pasan de ahí salen al día siguiente.'] },
       { title: 'Un juez no recibe el email para confirmar su cuenta', points: ['Que mire en la carpeta de correo no deseado.', 'Si no llega, que avise al director. Conviene comprobarlo días antes del evento.'] },
       { title: 'Una nota no cuenta', points: ['Falta algún juez por puntuar. El juez principal ve quién en la pestaña **Juez**.', 'El evento exige aprobación y nadie la ha aprobado.', 'Hacen falta más jueces de los que hay en el panel. Se cambia en **Gestión**, pestaña **Datos**.'] },
       { title: 'No hay conexión', points: ['Sale un aviso amarillo. Lo que envíes sin conexión no se guarda, así que apunta las notas en papel y ponlas cuando vuelva.', 'Al recuperarla, la pantalla se pone al día sola.'] },
