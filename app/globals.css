@@ -3,6 +3,7 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#eef1ef,#0f1412);--ink:light-dark(#17201c,#eff4f1);--card:light-dark(#fff,#19211d);--card2:light-dark(#e3e8e5,#27312c);--line:light-dark(#d8dfdb,#2e3a34);--field:light-dark(#7e8c85,#6c7b73);--mute:light-dark(#55635c,#a3b1aa);
 --y:light-dark(#0f7a4c,#3fd68a);--on:light-dark(#fff,#0b1510);--yl:light-dark(#dcf1e5,#17372a);--warn:light-dark(#fbe6e2,#40211e);--r:light-dark(#c9281c,#ff7a6f);--live:#d0291d;--g:light-dark(#0f7a4c,#5fd18b);--dk:#17201c;
+--nt:#fff3bf;--nti:#3d4441;--ntl:#ecdd9a;
 --side:#17201c;--mint:#3fd68a;--steel:#9fb0a8;
 --bar:56px;--tab:62px;--rad:16px;--shadow:light-dark(0 1px 2px rgba(0,0,0,.06),0 0 0 1px #262625)}
 *{box-sizing:border-box;min-width:0}
@@ -34,6 +35,18 @@ main{padding-top:4px!important;padding-bottom:calc(var(--tab) + 40px + env(safe-
 .big{padding-top:6px;padding-bottom:16px}
 .big p{margin:6px 0 0;color:var(--mute);font-size:15px}
 .bmeta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+
+/* Avisos de arriba: amarillo claro con letra gris oscura, igual en claro y en oscuro (lo pidió Jesús) */
+.ntcs{padding-top:4px;padding-bottom:14px}
+.ntc{background:var(--nt);color:var(--nti);border:1px solid var(--ntl);border-radius:14px;overflow:hidden;font-size:15px;line-height:1.35}
+.ntc>*{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:9px 12px;border:0;background:none;color:inherit;text-align:left;text-decoration:none}
+.ntc>*+*{border-top:1px solid var(--ntl)}
+.ntc .tx{flex:1;overflow-wrap:anywhere}.ntc b,.toast b{font-weight:700}
+.ntc small{display:block;font-size:13px}
+.ntc .ic{width:20px;height:20px}.ntc .tx+.ic{width:16px;height:16px}
+.ntc a:hover .tx>span,.ntc button:hover{text-decoration:underline;text-underline-offset:3px}
+.ntc .nmore{justify-content:center;font-weight:600;font-size:14px}
+.ntc :focus-visible{outline-color:var(--nti);outline-offset:-3px}
 
 /* Navegación inferior; en pantallas anchas pasa a lateral */
 .tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
@@ -114,8 +127,8 @@ main>.sec:first-child,main>section:first-child>.sec{margin-top:0}
 .empty>.ic{width:34px;height:34px;margin:0 auto 12px;color:var(--ink)}
 .empty h3{color:var(--ink);margin-bottom:6px}
 .empty .btn{margin-top:16px}
-.note{background:var(--yl);border-radius:14px;padding:12px 14px;font-size:14px;margin:12px 0}
-.err{color:var(--r);font-weight:600}
+.note{background:var(--nt);color:var(--nti);border-radius:14px;padding:12px 14px;font-size:14px;margin:12px 0}
+.err{background:var(--nt);color:var(--nti);border-radius:14px;padding:12px 14px;font-weight:600}
 .sk{background:var(--card2);border-radius:var(--rad);animation:p 1.6s infinite}
 
 /* Portada del evento */
@@ -265,7 +278,7 @@ table.sheet{border-collapse:separate;border-spacing:0;width:100%;font-variant-nu
 .keys button{min-height:clamp(48px,8dvh,62px);border-radius:14px;border:0;background:var(--card);box-shadow:var(--shadow);font-size:25px;font-weight:600;display:flex;align-items:center;justify-content:center}
 .modal{background:var(--card);border-radius:22px;padding:22px;margin:16px;max-width:400px;animation:up .2s ease-out}
 .modal p{margin:8px 0 20px;color:var(--mute)}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tab) + 14px + env(safe-area-inset-bottom));background:light-dark(#17201c,#eff4f1);color:light-dark(#fff,#17201c);padding:13px 18px;border-radius:14px;font-weight:600;font-size:15px;z-index:20;width:max-content;max-width:calc(100vw - 32px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--bar) + 4px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px;background:var(--nt);color:var(--nti);border:1px solid var(--ntl);padding:12px 16px;border-radius:14px;font-weight:500;font-size:15px;z-index:20;width:max-content;max-width:min(560px,calc(100vw - 32px));box-shadow:0 8px 24px rgba(0,0,0,.22)}
 
 .authbox{max-width:420px;margin:0 auto}
 .authlogo{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;margin:20px 0 24px}
@@ -342,7 +355,7 @@ table.sheet{border-collapse:separate;border-spacing:0;width:100%;font-variant-nu
 @media print{
 @page{margin:14mm}
 body{background:#fff;padding:0!important}
-.appbar,.big,.tabs,.noprint,.toast{display:none!important}
+.appbar,.big,.ntcs,.tabs,.noprint,.toast{display:none!important}
 .onlyprint{display:block}
 main,.wrap{padding:0!important;max-width:none}
 .paper{box-shadow:none;border-radius:0;padding:0;overflow:visible}
@@ -409,7 +422,6 @@ main,.wrap{padding:0!important;max-width:none}
 .kpis a:hover{background:var(--yl)}.kpis :focus-visible{outline-offset:-3px}
 .cols2{display:grid;gap:0 24px}
 .cols2 .sec{margin-top:26px}
-.todo .av{background:var(--yl);color:var(--y)}
 .ldr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:11px 16px;min-height:60px;text-decoration:none}
 a.ldr:hover b{text-decoration:underline;text-underline-offset:3px}
 .ldr small{display:block;font-size:13px;color:var(--mute)}.ldr b{font-weight:600}
@@ -418,4 +430,4 @@ a.ldr:hover b{text-decoration:underline;text-underline-offset:3px}
 .filters .find{margin:0}
 @media(min-width:620px){.kpis a{padding:16px 20px;text-align:left}.kpis b{font-size:34px}.filters{grid-template-columns:minmax(0,1fr) 240px}.filters select{min-height:52px}}
 @media(min-width:1100px){.cols2{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start;grid-template-rows:auto 1fr}.cols2>.side{grid-column:2}.cols2>.evs{grid-column:1;grid-row:1/span 2}}
-@media(min-width:960px){.hero.feat h1{font-size:42px;max-width:26ch}.hero .stats{max-width:620px}body:has(.dash) .appbar{display:none}.dashtop{padding-top:26px}}
+@media(min-width:960px){.hero.feat h1{font-size:42px;max-width:26ch}.hero .stats{max-width:620px}body:has(.dash) .appbar{display:none}body:has(.dash) .ntcs{max-width:1180px;padding-top:24px}body:has(.dash) .dashtop{padding-top:8px}.dashtop{padding-top:26px}}

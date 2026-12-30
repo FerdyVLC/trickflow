@@ -26,7 +26,7 @@ export function usePublicUrl(id: string) {
 }
 
 async function copy(text: string, msg: string) {
-  try { await navigator.clipboard.writeText(text); toast(msg); } catch { toast('No se pudo copiar el enlace'); }
+  try { await navigator.clipboard.writeText(text); toast(msg); } catch { toast('No se pudo copiar el enlace', true); }
 }
 
 export function ShareSheet({ v, onClose }: { v: EventView; onClose: () => void }) {
@@ -40,7 +40,7 @@ export function ShareSheet({ v, onClose }: { v: EventView; onClose: () => void }
   }, [onClose]);
   async function share() {
     try { await navigator.share({ title: name, text: `Sigue ${name} en directo`, url }); }
-    catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo compartir el enlace'); }
+    catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo compartir el enlace', true); }
   }
   return createPortal(
     <div className="ov" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>

@@ -21,7 +21,7 @@ export default function Categories() {
   }
   return (
     <>
-      <EventHeader v={v} title="Categorías" />
+      <EventHeader v={v} error={error} title="Categorías" />
       <main className="wrap">
         {isDir && !v.imported && <div className="bar" style={{ marginTop: 0 }}><button className="btn y" onClick={add}><Icon n="plus" />Nueva categoría</button></div>}
         {cats.length ? <div className="group">{cats.map(c => (

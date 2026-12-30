@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/hooks';
 import { loadPhases, loadPublicEvents, loadTeamEvents } from '@/lib/actions';
 import type { Phase } from '@/lib/phase';
-import { isLive, type PanelEvent } from '@/lib/panel';
+import { isLive, panelNotices, type PanelEvent } from '@/lib/panel';
 import type { EventRow } from '@/lib/types';
 import { EventItem } from './event-item';
 import { Icon } from './icons';
+import { problem } from './notices';
 import { Header, MainTabs } from './ui';
 
 type Mine = PanelEvent & { phase: Phase };
@@ -45,9 +46,8 @@ export function EventList() {
   ];
   return (
     <>
-      <Header title="Eventos" right={ready && (user ? <Link className="btn y sm" href="/nuevo"><Icon n="plus" />Nuevo evento</Link> : <Link className="btn sm" href="/login">Entrar</Link>)} />
+      <Header title="Eventos" notices={error ? [problem(`no se ha podido cargar. ${error}`)] : user && d ? panelNotices(d.mine, [], today) : undefined} right={ready && (user ? <Link className="btn y sm" href="/nuevo"><Icon n="plus" />Nuevo evento</Link> : <Link className="btn sm" href="/login">Entrar</Link>)} />
       <main className="wrap">
-        {error && <p className="err" role="alert">{error}</p>}
         {user && !!d?.others.length && <div className="seg">{([['mine', 'Mis eventos'], ['others', 'De otras organizaciones']] as const).map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>}
         {!d ? !error && <div className="list" role="status" aria-label="Cargando">{[0, 1, 2, 3].map(i => <div key={i} className="sk" style={{ height: 78 }} />)}</div> : events.length === 0 ? (
           <div className="empty card"><Icon n="trophy" /><h3>Aún no hay eventos</h3>Crea el primero, invita a los jueces y publica los resultados en vivo.<br />

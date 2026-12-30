@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { Badge, EventTabs, Header, HeatControl, Loading, Timer } from '@/components/ui';
+import { EventNotices } from '@/components/notices';
 import { OnTrack } from '@/components/clock';
 import { HeatSheet } from '@/components/heat-sheet';
 import { HeatEditor } from '@/components/heat-editor';
@@ -23,7 +24,7 @@ export default function HeatPage() {
   const hidden = v.b.event.hide_names ? (a: string) => `Rider ${v.heatAthletes(h.id).indexOf(a) + 1}` : undefined;
   return (
     <>
-      <Header title={c.name} sub={v.heatName(h)} bar={v.b.event.name} back={`/e/${id}/c/${c.id}`} meta={<><Badge status={h.status} heat /><Timer v={v} heat={h} /></>} />
+      <Header title={c.name} sub={v.heatName(h)} bar={v.b.event.name} back={`/e/${id}/c/${c.id}`} meta={<><Badge status={h.status} heat /><Timer v={v} heat={h} /></>} alerts={<EventNotices v={v} error={error} />} />
       <main className="wrap">
         {canRun && <div className="bar"><HeatControl h={h} /><Link className="btn ghost" href={`/e/${id}/juez?serie=${h.id}`}><Icon n="judge" />Panel del juez principal</Link>
           {role === 'director' && !edit && <button className="btn ghost" onClick={() => setEdit(true)}>Cambiar riders</button>}</div>}

@@ -7,6 +7,9 @@ import { deleteCircuit, loadCircuit, loadCompeting, loadMyEvents, loadProvisiona
 import { DEFAULT_POINTS, byCategory, formatSmall, nameKey, parsePoints, parseSmall, season } from '@/lib/season';
 import { clubsCsv, download, fileName, seasonCsv } from '@/lib/export';
 import { Confirm, Header, Loading, MainTabs, Tie, run, toast } from '@/components/ui';
+import { problem } from '@/components/notices';
+import { hm } from '@/lib/derive';
+import { names, type Notice } from '@/lib/notices';
 import { Icon } from '@/components/icons';
 import { RANKING_TITLE, officialResults, type Ranking } from '@/lib/official';
 import { OfficialSetup, RankingSwitch } from '@/components/official';
@@ -40,7 +43,7 @@ function Circuit() {
   useEffect(() => {
     if (!d || !live) return;
     let on = true;
-    loadProvisional(d).then(rows => { if (on) setNow({ rows, at: Date.now() }); }, e => { if (on) toast((e as Error).message); });
+    loadProvisional(d).then(rows => { if (on) setNow({ rows, at: Date.now() }); }, e => { if (on) toast((e as Error).message, true); });
     return () => { on = false; };
   }, [d, live]);
   // Mientras se compite se vuelve a leer cada medio minuto
@@ -67,21 +70,27 @@ function Circuit() {
   const evName = (eid: string) => events.find(e => e.event_id === eid)?.event?.name ?? '';
   async function share() {
     try { if (navigator.share) await navigator.share({ title: c.name, url: url() }); else { await navigator.clipboard.writeText(url()); toast('Enlace de la liga copiado'); } }
-    catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo compartir el enlace'); }
+    catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo compartir el enlace', true); }
   }
   const empty = <div className="empty card"><Icon n="trophy" /><h3>Todavía no hay puntos</h3>{which === 'oficial' && rows.length === 0 && (d.results.length || now?.rows.length) ? 'Aún no hay riders marcados con DNI español.' : live ? 'Saldrán con las primeras notas.' : 'Salen cuando empieza una de sus competiciones.'}{isOwner && !events.length && ' Elige qué eventos suman en Ajustes.'}</div>;
+  const openNames = names(openEvents.map(e => e.event!.name));
+  const notices: Notice[] = [];
+  if (error) notices.push(problem('no se ha podido actualizar. Lo que ves puede no estar al día.'));
+  if (openEvents.length) notices.push(live
+    ? { key: 'now', kind: 'now', text: `ves el ranking provisional, con cómo ${openEvents.length === 1 ? 'va' : 'van'} ${openNames}. Los puestos pueden cambiar.${now ? ` Actualizado a las ${hm(now.at)}.` : ''}` }
+    : { key: 'open', kind: 'missing', text: `publicar el resultado de ${openNames}. En Provisional ves cómo quedaría ahora.`, ...(isOwner && openEvents.length === 1 && { href: `/e/${openEvents[0].event_id}/gestion` }) });
+  else notices.push({ key: 'now', kind: 'now', text: { now: 'liga en curso.', next: 'la liga aún no ha empezado.', done: 'liga terminada.' }[d.phase] });
+  if (isOwner && !events.length) notices.push({ key: 'events', kind: 'missing', text: 'elegir qué eventos suman en la liga.', onClick: () => setTab('ajustes') });
+  if (isOwner && !c.published) notices.push({ key: 'private', kind: 'missing', text: 'publicar la liga. De momento solo la ves tú.', onClick: () => setTab('ajustes') });
   return (
     <>
-      <Header title={c.name} meta={<PhaseTag phase={d.phase} text={LEAGUE_PHASE[d.phase]} />} sub={[`${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`, c.best_of ? c.best_of === 1 ? 'cuenta el mejor resultado' : `cuentan los ${c.best_of} mejores resultados` : 'cuentan todos los resultados'].join(' · ')} back="/rankings" bar="Ligas"
+      <Header notices={notices} title={c.name} meta={<PhaseTag phase={d.phase} text={LEAGUE_PHASE[d.phase]} />} sub={[`${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`, c.best_of ? c.best_of === 1 ? 'cuenta el mejor resultado' : `cuentan los ${c.best_of} mejores resultados` : 'cuentan todos los resultados'].join(' · ')} back="/rankings" bar="Ligas"
         right={c.published && <button className="ib" aria-label="Compartir liga" onClick={share}><Icon n="share" /></button>} />
       <main className="wrap"><div className="noprint">
         <div className="subtabs">{tabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
-        {isOwner && !c.published && tab !== 'ajustes' && <div className="note" style={{ marginTop: 0 }}>Esta liga solo la ves tú. <button className="lnk" onClick={() => setTab('ajustes')}>Publicarla en Ajustes</button></div>}
         {(tab === 'ranking' || tab === 'clubes') && two && <RankingSwitch value={which} onChange={setPick} />}
         {(tab === 'ranking' || tab === 'clubes') && openEvents.length > 0 && <>
-          {d.results.length > 0 && <div className="seg" style={{ marginBottom: 12 }}>{[false, true].map(x => <button key={String(x)} className={live === x ? 'on' : ''} aria-pressed={live === x} onClick={() => setWant(x)}>{x ? 'Provisional' : 'Publicado'}</button>)}</div>}
-          <div className="note" style={{ marginTop: 0 }}>{live ? <>Incluye cómo {openEvents.length === 1 ? 'va' : 'van'} ahora {openEvents.map(e => e.event!.name).join(', ')}. Los puestos pueden cambiar.{now && <> Actualizado a las {new Date(now.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}.</>}</>
-            : <>Falta publicar el resultado de {openEvents.map(e => e.event!.name).join(', ')}. En Provisional ves cómo quedaría ahora.</>}</div></>}
+          {d.results.length > 0 && <div className="seg" style={{ marginBottom: 12 }}>{[false, true].map(x => <button key={String(x)} className={live === x ? 'on' : ''} aria-pressed={live === x} onClick={() => setWant(x)}>{x ? 'Provisional' : 'Publicado'}</button>)}</div>}</>}
         {(tab === 'ranking' || tab === 'clubes') && waiting && <div className="sk" style={{ height: 200 }} />}
         {tab === 'ranking' && !waiting && (!cur ? empty : <>
           {s.categories.length > 1 && <select aria-label="Categoría" value={cur.key} onChange={e => setCat(e.target.value)} style={{ marginBottom: 14 }}>{s.categories.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}</select>}
@@ -125,7 +134,7 @@ function Circuit() {
 function Riders({ d }: { d: Data }) {
   const [list, setList] = useState<Awaited<ReturnType<typeof loadCompeting>> | null>(null);
   const ids = d.events.map(e => e.event_id).join();
-  useEffect(() => { loadCompeting(ids ? ids.split(',') : []).then(setList, e => { setList([]); toast((e as Error).message); }); }, [ids]);
+  useEffect(() => { loadCompeting(ids ? ids.split(',') : []).then(setList, e => { setList([]); toast((e as Error).message, true); }); }, [ids]);
   if (!list) return <div className="sk" style={{ height: 200 }} />;
   if (!list.length) return <div className="empty card"><Icon n="user" /><h3>Aún no hay riders</h3>Aparecen al apuntarlos en los eventos de la liga.</div>;
   return <>

@@ -1,5 +1,7 @@
 // Qué enseña el panel principal: el evento destacado y lo que queda por hacer. Sin dependencias de red, para poder probarlo.
 import { nameKey } from './season';
+import type { Notice } from './notices';
+import { lastDay } from './phase';
 import { regState } from './registration';
 import type { EventRow, HeatStatus, Role } from './types';
 
@@ -25,23 +27,37 @@ export function daysTo(date: string, today: string) { return Math.round((Date.pa
 
 const list = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0]);
 
-export interface Todo { key: string; kind: 'entries' | 'results' | 'setup' | 'riders'; title: string; sub: string; href: string }
-/** Tareas pendientes del director, primero las que afectan a otras personas. */
-export function todos(events: PanelEvent[], riders: { name: string }[], today: string): Todo[] {
-  const mine = events.filter(e => e.role === 'director').sort((a, b) => (a.starts_on ?? '9').localeCompare(b.starts_on ?? '9')), out: Todo[] = [];
-  for (const e of mine) if (e.pending) out.push({ key: `p${e.id}`, kind: 'entries', title: `${e.pending} ${e.pending === 1 ? 'inscripción' : 'inscripciones'} por revisar`, sub: e.name, href: `/e/${e.id}/inscripciones` });
-  for (const e of mine) if (!e.imported && !e.results_at && e.heats.length && e.heats.every(h => h.status === 'done')) {
-    out.push({ key: `r${e.id}`, kind: 'results', title: 'Resultados sin publicar', sub: e.name, href: `/e/${e.id}/gestion` });
+/** Avisos de los eventos que dirige esta persona, primero los que afectan a otras. Sin lista de riders no mira las fichas repetidas. */
+export function todos(events: PanelEvent[], riders: { name: string }[], today: string): Notice[] {
+  const mine = events.filter(e => e.role === 'director').sort((a, b) => (a.starts_on ?? '9').localeCompare(b.starts_on ?? '9')), out: Notice[] = [];
+  const open = mine.filter(e => !e.imported && !e.results_at);
+  for (const e of open) { const last = lastDay(e), left = e.heats.filter(h => h.status !== 'done').length;
+    if (left && last && last < today && !isLive(e)) out.push({ key: `l${e.id}`, kind: 'problem', text: `la fecha ya ha pasado y ${left === 1 ? 'queda 1 serie' : `quedan ${left} series`} sin terminar.`, sub: e.name, href: `/e/${e.id}` }); }
+  for (const e of mine) if (e.pending) out.push({ key: `p${e.id}`, kind: 'missing', text: `revisar ${e.pending} ${e.pending === 1 ? 'inscripción' : 'inscripciones'}.`, sub: e.name, href: `/e/${e.id}/inscripciones` });
+  for (const e of open) if (e.heats.length && e.heats.every(h => h.status === 'done')) {
+    out.push({ key: `r${e.id}`, kind: 'missing', text: 'publicar los resultados.', sub: e.name, href: `/e/${e.id}/gestion` });
   }
-  for (const e of mine) if (!e.imported && !e.results_at && !e.heats.length && (!e.starts_on || e.starts_on >= today)) {
-    const left = [!e.starts_on && 'la fecha', !e.categories && 'las categorías', !e.judges && 'los jueces', !e.riders && regState(e) === 'off' && 'los riders'].filter((x): x is string => !!x);
+  for (const e of open) if (!e.heats.length && (!e.starts_on || e.starts_on >= today)) {
+    const reg = regState(e), waiting = reg === 'open' || reg === 'soon';
+    const left = [!e.starts_on && 'la fecha', !e.categories && 'las categorías', !e.judges && 'los jueces', !e.riders && !waiting && 'los riders'].filter((x): x is string => !!x);
+    if (!left.length && waiting) continue; // El sorteo se hace al cerrar la inscripción
     // Abre la pestaña de lo primero que falta
     const tab = !e.starts_on ? 'datos' : !e.categories ? 'categorias' : !e.judges ? 'jueces' : '';
-    out.push({ key: `s${e.id}`, kind: 'setup', title: left.length ? `Falta añadir ${list(left)}` : 'Falta hacer el sorteo', sub: e.name, href: left.length ? `/e/${e.id}/gestion${tab && `?tab=${tab}`}` : `/e/${e.id}/categorias` });
+    out.push({ key: `s${e.id}`, kind: 'missing', text: left.length ? `añadir ${list(left)}.` : 'hacer el sorteo.', sub: e.name, href: left.length ? `/e/${e.id}/gestion${tab && `?tab=${tab}`}` : `/e/${e.id}/categorias` });
   }
   const n = repeated(riders).size;
-  if (n) out.push({ key: 'dup', kind: 'riders', title: n === 1 ? 'Un nombre repetido en las fichas' : `${n} nombres repetidos en las fichas`, sub: 'Si son la misma persona, une sus fichas', href: '/riders?ver=repetidos' });
+  if (n) out.push({ key: 'dup', kind: 'problem', text: n === 1 ? 'hay un nombre repetido en las fichas.' : `hay ${n} nombres repetidos en las fichas.`, sub: 'Si son la misma persona, une sus fichas', href: '/riders?ver=repetidos' });
   return out;
+}
+
+/** Avisos de las pantallas principales: qué pasa ahora con los eventos de esta persona y lo que tiene pendiente. */
+export function panelNotices(events: PanelEvent[], riders: { name: string }[], today: string): Notice[] {
+  const top = featured(events, today), e = top?.event, jobs = todos(events, riders, today);
+  const now: Notice = { key: 'now', kind: 'now', text: 'aún no tienes eventos.' };
+  if (e && top.moment === 'live') Object.assign(now, { text: e.role === 'judge' ? 'hay una serie en marcha. Entra a puntuar.' : 'hay una serie en marcha.', sub: e.name, href: `/e/${e.id}/juez` });
+  else if (e && top.moment === 'last') now.text = jobs.length ? 'no hay eventos próximos.' : 'no hay eventos próximos ni nada pendiente.';
+  else if (e) { const d = e.starts_on ? daysTo(e.starts_on, today) : null; Object.assign(now, { text: d == null ? 'evento en preparación, sin fecha.' : d === 0 ? `el evento es hoy${e.start_time ? ` a las ${e.start_time.slice(0, 5)}` : ''}.` : d === 1 ? 'el evento es mañana.' : `faltan ${d} días para el próximo evento.`, sub: e.name, href: `/e/${e.id}` }); }
+  return [now, ...jobs];
 }
 
 /** Nombres que tienen más de una ficha. */

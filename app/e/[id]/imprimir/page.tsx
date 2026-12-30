@@ -26,7 +26,7 @@ export default function Print() {
   const save = (what: string, text: string) => { download(fileName(v.b.event.name, what), text); toast('Archivo descargado'); };
   return (
     <>
-      <EventHeader v={v} title="Imprimir y exportar" back={`/e/${id}/gestion`} />
+      <EventHeader v={v} error={error} title="Imprimir y exportar" back={`/e/${id}/gestion`} />
       <main className="wrap">
         <div className="noprint">
           <h2>Imprimir o guardar en PDF</h2>

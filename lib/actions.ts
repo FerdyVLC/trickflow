@@ -7,6 +7,7 @@ import { EventView, type OfficialRow } from './derive';
 import { DEFAULT_POINTS, categoryRank, placeCategory } from './season';
 import type { PanelEvent, PanelHeat } from './panel';
 import { eventPhase, isOver, leaguePhase, localNow, type Dated, type Phase } from './phase';
+import type { EventExtras } from './notices';
 import type { PlanItem } from './schedule';
 import type { CategoryRow, CircuitEventRow, CircuitRow, EntryStatus, EventRow, HeatRow, RegistrationRow, RegistrationStatus, ResultDbRow, RiderPrivate, RiderRow, Role } from './types';
 
@@ -365,3 +366,16 @@ export async function setRiderStatus(heatId: string, athleteId: string, status: 
 }
 
 export async function deleteEvent(id: string) { await ok(supabase().from('events').delete().eq('id', id)); }
+
+// ===== Avisos =====
+/** Inscripciones por revisar, invitados sin registrar, riders sin marcar y resultados publicados. Solo para el director. */
+export async function loadEventExtras(ev: EventRow, owner: boolean): Promise<EventExtras> {
+  const count = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => { const { count: c, error } = await q; if (error) throw new Error(error.message); return c ?? 0; };
+  const [pending, invited, marks, results] = await Promise.all([
+    count(supabase().from('registration_entries').select('n', { count: 'exact', head: true }).eq('event_id', ev.id).eq('status', 'pending')),
+    count(supabase().from('event_invites').select('id', { count: 'exact', head: true }).eq('event_id', ev.id).eq('role', 'judge')),
+    ev.two_rankings && owner ? loadSpanishIds([ev.id]) : [],
+    ev.results_at ? loadResults([ev.id]) : null,
+  ]);
+  return { pending, invited, unmarked: marks.filter(r => r.spanish == null).length, results };
+}

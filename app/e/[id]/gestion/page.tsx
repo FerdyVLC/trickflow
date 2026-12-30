@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { DISCIPLINES, type EventView } from '@/lib/derive';
+import { resultsStale } from '@/lib/notices';
 import { regState, when } from '@/lib/registration';
 import { createCategory, deleteEvent, invite, loadLeaguesOf, loadResults, moveCategories, publishResults, removeMember, setInLeague, updateEvent } from '@/lib/actions';
 import { Confirm, EventHeader, EventTabs, Loading, initials, run } from '@/components/ui';
@@ -35,7 +36,7 @@ export default function Admin() {
   const mine = v.b.event.owner_id === user?.id;
   return (
     <>
-      <EventHeader v={v} title="Gestión" />
+      <EventHeader v={v} error={error} title="Gestión" />
       <main className="wrap">
         {isDir && <div className="subtabs" ref={strip}>{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => go(k)}>{n}</button>)}</div>}
         <div hidden={isDir && tab !== ''}>
@@ -76,8 +77,7 @@ function Publish({ v }: { v: EventView }) {
   if (v.imported) return <><div className="sec"><h2>Resultados</h2><span className="st done">Publicados</span></div><div className="card"><p>Vienen de otra aplicación tal como se publicaron. Cuentan para las ligas y salen en la ficha de cada rider, y no se vuelven a calcular.</p></div></>;
   if (!v.b.heats.length) return null;
   const rows = v.official(), left = v.categories().filter(c => !v.finished(c.id));
-  const sign = (l: Pick<ResultDbRow, 'athlete_id' | 'label' | 'position' | 'total' | 'out' | 'tied'>[]) => JSON.stringify(l.map(r => [r.athlete_id, r.label, r.position, Number(r.total).toFixed(2), r.out, r.tied]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
-  const stale = !!ev.results_at && !!saved && sign(saved) !== sign(rows);
+  const stale = !!ev.results_at && !!saved && resultsStale(saved, rows);
   const done = !!ev.results_at && !stale;
   const send = (list: typeof rows, msg: string) => run(async () => { await publishResults(ev.id, list); await loadResults([ev.id]).then(setSaved); }, msg);
   return <>

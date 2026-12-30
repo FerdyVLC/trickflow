@@ -22,7 +22,7 @@ function JudgePage() {
   else if (role === 'judge') body = <Judge v={v} judgeId={user.id} />;
   else if (role === 'head_judge' || role === 'director') body = <HeadJudge v={v} />;
   else body = <div className="empty card"><Icon n="user" /><h3>No estás en el panel de este evento</h3>Pide al director que te invite con el email {user.email}.</div>;
-  return <><EventHeader v={v} title={role === 'judge' ? 'Puntuar' : role ? 'Juez principal' : 'Juez'} /><main className="wrap">{body}</main><EventTabs v={v} active="juez" /></>;
+  return <><EventHeader v={v} error={error} title={role === 'judge' ? 'Puntuar' : role ? 'Juez principal' : 'Juez'} /><main className="wrap">{body}</main><EventTabs v={v} active="juez" /></>;
 }
 
 function Judge({ v, judgeId }: { v: EventView; judgeId: string }) {
@@ -93,14 +93,14 @@ function Keypad({ v, judgeId, pad, setPad, asJudge }: {
       if (t === '0') t = '';
       const nt = t + k;
       if ((nt.split(',')[1] ?? '').length > 1) return;
-      if (Number(nt.replace(',', '.')) > max) { toast(`El máximo es ${max}`); return; }
+      if (Number(nt.replace(',', '.')) > max) { toast(`El máximo es ${max}`, true); return; }
       t = nt;
     }
     setPad({ ...pad, val: t });
   }
   async function send() {
     const val = parseScore(pad.val, max);
-    if (val == null) { toast('Escribe una nota válida.'); return; }
+    if (val == null) { toast('Escribe una nota válida.', true); return; }
     const p = pad; setPad(null);
     await run(() => submitScore(v.b.event.id, p.heat.id, p.athlete, p.ride, val, judgeId), `Nota enviada: ${fmt1(val)}`);
   }
@@ -133,37 +133,34 @@ function HeadJudge({ v }: { v: EventView }) {
   const def = (sch.find(x => x.heat.status === 'live') ?? sch.find(x => x.heat.status === 'scheduled') ?? sch[sch.length - 1])?.heat.id;
   const [hid, setHid] = useState<string | undefined>(params.get('serie') ?? undefined);
   const [edit, setEdit] = useState<(Pad & { judge: string }) | null>(null);
+  // Un aviso de arriba puede llevar a otra serie de esta misma pantalla
+  useEffect(() => { const x = params.get('serie'); if (x) setHid(x); }, [params]);
   const cur = sch.find(x => x.heat.id === (hid ?? def));
   if (!sch.length) return <div className="empty card"><Icon n="list" />Aún no hay series. Genera el sorteo en Categorías.</div>;
   const ev = v.b.event;
   return (
     <>
-      
       <div className="cur" style={{ alignItems: 'center', minHeight: 30, marginBottom: 6 }}><label className="f" htmlFor="jh" style={{ margin: 0 }}>Serie</label>{cur && <Timer v={v} heat={cur.heat} />}</div>
-      <select id="jh" value={cur?.heat.id} onChange={e => setHid(e.target.value)}>
+      <select id="jh" value={cur?.heat.id} onChange={e => { setHid(e.target.value); window.history.replaceState(null, '', `?serie=${e.target.value}`); }}>
         {sch.map(x => <option key={x.heat.id} value={x.heat.id}>{hm(x.start)} · {x.category.name} · {v.heatName(x.heat)}</option>)}
       </select>
       {cur && (() => {
         const h = cur.heat;
         const f = v.heatFormat(h), labels = rideLabels(f), outs = v.outs(h.id);
-        const pending = !ev.require_approval ? 0 : v.heatAthletes(h.id).filter(a => !outs[a]).flatMap(a => labels.map(l => [a, l.i] as const))
-          .filter(([a, r]) => { const st = v.idx.rideStatus(h.id, a, r); return !st?.approved && !st?.dns && v.panel.some(j => v.idx.score(h.id, a, r, j.user_id) != null); }).length;
         const approveAll = async () => {
           const todo: [string, number][] = [];
           for (const a of v.heatAthletes(h.id)) for (const l of labels) {
             const rv = rideValue(v.rules, v.idx, h.id, a, l.i); const st = v.idx.rideStatus(h.id, a, l.i);
             if (rv?.complete && !st?.approved && !st?.dns) todo.push([a, l.i]);
           }
-          if (!todo.length) { toast('No hay notas completas pendientes.'); return; }
-          await run(() => Promise.all(todo.map(([a, r]) => setRideStatus(ev.id, h.id, a, r, { approved: true }))), `${todo.length} notas aprobadas`);
+          if (!todo.length) { toast('No hay notas completas pendientes.', true); return; }
+          await run(() => Promise.all(todo.map(([a, r]) => setRideStatus(ev.id, h.id, a, r, { approved: true }))), todo.length === 1 ? '1 nota aprobada' : `${todo.length} notas aprobadas`);
         };
         return <>
           <div className="bar"><HeatControl h={h} />{ev.require_approval && <button className="btn g" onClick={approveAll}>Aprobar todas las completas</button>}
             <Link className="btn ghost" href={`/e/${ev.id}/s/${h.id}`}>Hoja de la serie</Link></div>
           <ClockControl v={v} h={h} />
-          {pending > 0 && <div className="note">{pending === 1 ? 'Queda 1 nota' : `Quedan ${pending} notas`} por aprobar. Hasta que las apruebes no cuentan ni las ve el público.</div>}
           {!ev.require_approval && <p className="sub">Las notas cuentan en cuanto todo el panel ha puntuado. Puedes exigir tu aprobación en Gestión.</p>}
-          {v.panel.length === 0 && <div className="note">No hay jueces en el panel. Invítalos en Gestión.</div>}
           {v.heatAthletes(h.id).map((a, i) => (
             <div key={a} className="ath">
               <div className="nm"><b>{i + 1}. {v.athleteName(a)}</b><span className="rst"><span className="mini">Total {fmt2(v.total(h, a).total)}</span>
