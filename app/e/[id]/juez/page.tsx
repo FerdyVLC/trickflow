@@ -6,19 +6,23 @@ import { useEvent, useSession } from '@/lib/hooks';
 import { fmt1, fmt2, hm, type EventView } from '@/lib/derive';
 import { OUT_LABEL, formatCode, maxFor, parseScore, rideLabels, rideValue, rideWarning, type OutStatus } from '@/lib/scoring';
 import { deleteScore, setRideStatus, setRiderStatus, submitScore } from '@/lib/actions';
-import { EventHeader, EventTabs, HeatControl, Loading, Out, Timer, initials, run, toast } from '@/components/ui';
+import { EventHeader, EventTabs, Header, HeatControl, Loading, Out, Timer, initials, run, toast } from '@/components/ui';
 import { ClockControl, OnTrack } from '@/components/clock';
 import { Icon } from '@/components/icons';
 import type { HeatRow } from '@/lib/types';
+
+const EnterToJudge = ({ id }: { id: string }) => <div className="empty card"><Icon n="judge" /><h3>Entra para puntuar</h3>Usa el email con el que el director te invitó.<br /><Link className="btn y" href={`/login?next=/e/${id}/juez`}>Entrar</Link></div>;
 
 function JudgePage() {
   const { id } = useParams<{ id: string }>();
   const { user, ready } = useSession();
   const { view: v, error } = useEvent(id);
+  // Un evento privado no se puede leer sin entrar: se pide la cuenta en vez de decir que no existe
+  if (!v && ready && !user && error) return <><Header title="Juez" /><main className="wrap"><EnterToJudge id={id} /></main></>;
   if (!v || !ready) return <Loading error={error} />;
   const role = v.roleOf(user?.id);
   let body: React.ReactNode;
-  if (!user) body = <div className="empty card"><Icon n="judge" /><h3>Entra para puntuar</h3>Usa el email con el que el director te invitó.<br /><Link className="btn y" href={`/login?next=/e/${id}/juez`}>Entrar</Link></div>;
+  if (!user) body = <EnterToJudge id={id} />;
   else if (role === 'judge') body = <Judge v={v} judgeId={user.id} />;
   else if (role === 'head_judge' || role === 'director') body = <HeadJudge v={v} />;
   else body = <div className="empty card"><Icon n="user" /><h3>No estás en el panel de este evento</h3>Pide al director que te invite con el email {user.email}.</div>;

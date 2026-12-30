@@ -69,20 +69,26 @@ export function EventTabs({ v, active }: { v: EventView; active: '' | 'categoria
     tools={tools.map(([k, name, icon]) => ({ href: `${base}/${k}`, name, icon, on: path === `${base}/${k}` }))} />;
 }
 
-export type MainTab = 'panel' | 'eventos' | 'rankings' | 'riders' | 'cuenta';
+export type MainTab = 'panel' | 'eventos' | 'rankings' | 'riders' | 'recursos' | 'cuenta';
 /** Menú principal. Quien no ha entrado solo ve lo público. */
 export function MainTabs({ active }: { active: MainTab }) {
   const { user, ready } = useSession();
   const guest = ready && !user;
   const all: [MainTab, string, string, IconName][] = guest
-    ? [['panel', '/', 'Inicio', 'home'], ['eventos', '/eventos', 'Eventos', 'calendar'], ['rankings', '/rankings', 'Ligas', 'trophy'], ['cuenta', '/cuenta', 'Cuenta', 'user']]
-    : [['panel', '/', 'Panel', 'home'], ['eventos', '/eventos', 'Eventos', 'calendar'], ['rankings', '/rankings', 'Ligas', 'trophy'], ['riders', '/riders', 'Riders', 'riders'], ['cuenta', '/cuenta', 'Cuenta', 'user']];
+    ? [['panel', '/', 'Inicio', 'home'], ['eventos', '/eventos', 'Eventos', 'calendar'], ['rankings', '/rankings', 'Ligas', 'trophy'], ['recursos', '/recursos', 'Recursos', 'book'], ['cuenta', '/cuenta', 'Cuenta', 'user']]
+    : [['panel', '/', 'Panel', 'home'], ['eventos', '/eventos', 'Eventos', 'calendar'], ['rankings', '/rankings', 'Ligas', 'trophy'], ['riders', '/riders', 'Riders', 'riders'], ['recursos', '/recursos', 'Recursos', 'book'], ['cuenta', '/cuenta', 'Cuenta', 'user']];
   return <Tabs label="Principal" items={all.map(([k, href, name, icon]) => ({ href, name, icon, on: active === k }))} />;
+}
+
+/** En un evento no está el menú principal: aquí se llega a las guías. A cada juez, a la suya. */
+function HelpLink({ v }: { v: EventView }) {
+  const role = v.roleOf(useSession().user?.id);
+  return <Link className="ib" aria-label="Guías de uso" href={`/recursos${role === 'judge' ? '/juez' : role === 'head_judge' ? '/juez-principal' : ''}`}><Icon n="book" /></Link>;
 }
 
 /** Cabecera de las pantallas de un evento: el nombre va en la barra y la pantalla en el título. */
 export function EventHeader({ v, title, sub, back, error }: { v: EventView; error?: string | null; title?: React.ReactNode; sub?: React.ReactNode; back?: string }) {
-  return <Header title={title} sub={sub} bar={v.b.event.name} back={back ?? '/'} right={<ShareButton v={v} />} alerts={<EventNotices v={v} error={error} />} />;
+  return <Header title={title} sub={sub} bar={v.b.event.name} back={back ?? '/'} right={<><HelpLink v={v} /><ShareButton v={v} /></>} alerts={<EventNotices v={v} error={error} />} />;
 }
 
 /** Rayas de velocidad del logo, como fondo de las portadas. */

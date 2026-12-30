@@ -64,7 +64,7 @@ export function Panel({ userId }: { userId: string }) {
         <div className="dashtop"><div><h1>Panel</h1><p>{new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
           <Link className="btn y" href="/nuevo"><Icon n="plus" />Nuevo evento</Link></div>
         {runs && <Search riders={d.riders} events={d.events} leagues={d.leagues} />}
-        {top ? <Featured e={top.event} moment={top.moment} today={today} /> : <div className="empty card" style={{ marginBottom: 14 }}><Icon n="calendar" /><h3>Aún no hay eventos</h3>Crea el primero, añade las categorías e invita a los jueces. Aquí verás cómo va todo.</div>}
+        {top ? <Featured e={top.event} moment={top.moment} today={today} /> : <div className="empty card" style={{ marginBottom: 14 }}><Icon n="calendar" /><h3>Aún no hay eventos</h3>Crea el primero, añade las categorías e invita a los jueces. Aquí verás cómo va todo.<br /><Link className="btn ghost" href="/recursos">Ver las guías</Link></div>}
         {runs && <nav className="kpis" aria-label="Resumen">{kpis.map(([n, one, many, href]) => <Link key={many} href={href}><b>{n}</b><span>{n === 1 ? one : many}</span></Link>)}</nav>}
         <div className="cols2">
           <div className="evs">
