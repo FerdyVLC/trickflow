@@ -6,6 +6,7 @@ import { EVENT_PHASE } from '@/lib/phase';
 import { paths } from '@/lib/paths';
 import { regState } from '@/lib/registration';
 import { EventItem } from './event-item';
+import { problem } from './notices';
 import { Icon } from './icons';
 import { LeagueItem } from './league-item';
 import { Header, Loading, MainTabs, Speed } from './ui';
@@ -41,10 +42,9 @@ export function Landing() {
   </section>;
   return (
     <>
-      <Header />
+      <Header notices={error ? [problem('no se ha podido actualizar. Lo que ves puede no estar al día.')] : undefined} />
       <main className="wrap dash">
         <div className="dashtop"><div><h1>Eventos y ligas</h1><p>Resultados y clasificaciones</p></div><Link className="btn" href="/login">Entrar</Link></div>
-        {error && <p className="err" role="alert">No se ha podido actualizar: {error}</p>}
         {top && <Top e={top} />}
         {!d.events.length && !d.leagues.length && <div className="empty card"><Icon n="calendar" /><h3>Aún no hay eventos</h3>Aparecerán aquí cuando una organización publique los suyos.</div>}
         <div className="cols2">

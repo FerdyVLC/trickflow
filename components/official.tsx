@@ -19,7 +19,7 @@ export function OfficialSetup({ what, on, setOn, eventIds, mine, onChange }: { w
   const [all, setAll] = useState(false);
   const [ask, setAsk] = useState(false);
   const ids = eventIds.join(), show = on && mine;
-  const load = useCallback(() => loadSpanishIds(ids ? ids.split(',') : []).then(setRows, e => { setRows(r => r ?? []); toast((e as Error).message); }), [ids]);
+  const load = useCallback(() => loadSpanishIds(ids ? ids.split(',') : []).then(setRows, e => { setRows(r => r ?? []); toast((e as Error).message, true); }), [ids]);
   useEffect(() => { if (show) load(); }, [show, load]);
   const left = (rows ?? []).filter(r => r.spanish == null), shown = all ? rows ?? [] : left;
   const mark = async (l: Row[], v: boolean, msg?: string) => { if (await run(() => setSpanishId(l.map(r => r.id), v), msg)) await Promise.all([load(), onChange()]); };

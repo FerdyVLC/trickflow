@@ -2,11 +2,12 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { loadCircuit, loadMyCircuits, loadRiderStats, loadTeamEvents, type RiderStats } from '@/lib/actions';
-import { daysTo, featured, isLive, todos, type Moment, type PanelEvent, type Todo } from '@/lib/panel';
+import { daysTo, featured, isLive, panelNotices, type Moment, type PanelEvent } from '@/lib/panel';
 import { nameKey, season } from '@/lib/season';
 import type { CircuitRow } from '@/lib/types';
 import { EventItem } from './event-item';
 import { Icon, type IconName } from './icons';
+import { problem } from './notices';
 import { Search } from './search';
 import { Header, Loading, MainTabs, Speed } from './ui';
 
@@ -44,7 +45,9 @@ export function Panel({ userId }: { userId: string }) {
   if (!d) return <Loading home error={error} />;
 
   const today = new Date().toLocaleDateString('sv');
-  const top = featured(d.events, today), jobs = todos(d.events, d.riders, today);
+  const top = featured(d.events, today);
+  const notices = panelNotices(d.events, d.riders, today);
+  if (error) notices.unshift(problem('no se ha podido actualizar. Lo que ves puede no estar al día.'));
   const rest = d.events.filter(e => e.id !== top?.event.id);
   const next = rest.filter(e => !e.starts_on || e.starts_on >= today).reverse(), past = rest.filter(e => e.starts_on && e.starts_on < today);
   const clubs = new Set(d.riders.map(r => nameKey(r.club ?? '')).filter(Boolean)).size;
@@ -56,16 +59,14 @@ export function Panel({ userId }: { userId: string }) {
   </section>;
   return (
     <>
-      <Header />
+      <Header notices={notices} />
       <main className="wrap dash">
         <div className="dashtop"><div><h1>Panel</h1><p>{new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
           <Link className="btn y" href="/nuevo"><Icon n="plus" />Nuevo evento</Link></div>
-        {error && <p className="err" role="alert">No se ha podido actualizar: {error}</p>}
         {runs && <Search riders={d.riders} events={d.events} leagues={d.leagues} />}
         {top ? <Featured e={top.event} moment={top.moment} today={today} /> : <div className="empty card" style={{ marginBottom: 14 }}><Icon n="calendar" /><h3>Aún no hay eventos</h3>Crea el primero, añade las categorías e invita a los jueces. Aquí verás cómo va todo.</div>}
         {runs && <nav className="kpis" aria-label="Resumen">{kpis.map(([n, one, many, href]) => <Link key={many} href={href}><b>{n}</b><span>{n === 1 ? one : many}</span></Link>)}</nav>}
         <div className="cols2">
-          {jobs.length > 0 && <div className="side"><Jobs jobs={jobs} /></div>}
           <div className="evs">
             {list('Próximos eventos', next, 4)}
             {list('Eventos anteriores', past, 5)}
@@ -105,16 +106,6 @@ function Featured({ e, moment, today }: { e: PanelEvent; moment: Moment; today: 
       <div className="acts">{acts.map(([href, name, icon], i) => <Link key={href} className={`btn sm ${i ? 'ghost' : 'y'}`} href={href}><Icon n={icon} />{name}</Link>)}</div>
     </section>
   );
-}
-
-const JOB: Record<Todo['kind'], IconName> = { entries: 'user', results: 'trophy', setup: 'settings', riders: 'riders' };
-function Jobs({ jobs }: { jobs: Todo[] }) {
-  const [all, setAll] = useState(false);
-  return <section>
-    <div className="sec"><h2>Por hacer</h2></div>
-    <div className="group todo">{jobs.slice(0, all ? undefined : 4).map(j => <Link key={j.key} className="item" href={j.href}><span className="av"><Icon n={JOB[j.kind]} /></span><span className="tx"><b>{j.title}</b><span className="sub">{j.sub}</span></span><Icon n="next" /></Link>)}</div>
-    {jobs.length > 4 && !all && <button className="lnk" onClick={() => setAll(true)}>Ver {jobs.length - 4} más</button>}
-  </section>;
 }
 
 function Leaders({ l, more }: { l: League; more: boolean }) {

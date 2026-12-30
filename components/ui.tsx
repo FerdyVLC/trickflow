@@ -2,12 +2,14 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { useNow, useSession } from '@/lib/hooks';
+import { SAVED, useNow, useSession } from '@/lib/hooks';
+import type { Notice } from '@/lib/notices';
 import { EVENT_LABEL, HEAT_LABEL, fmt2, needText, type EventView } from '@/lib/derive';
 import { OUT_LABEL, type OutStatus } from '@/lib/scoring';
 import type { HeatRow, HeatStatus } from '@/lib/types';
 import { setHeatStatus } from '@/lib/actions';
 import { Icon, type IconName } from './icons';
+import { EventNotices, Notices, problem } from './notices';
 import { ShareButton } from './share';
 
 const MARK_T = 'M24.2 14.4L58.5 14.4L55.8 24.1L21.5 24.1zM34.7 24.1L45.2 24.1L38.1 49.6L27.5 49.6z';
@@ -20,8 +22,8 @@ export const Logo = () => (
   </svg>
 );
 
-/** Barra superior fija y, debajo, el título grande de la pantalla. */
-export function Header({ title, sub, back, bar, meta, right }: { title?: React.ReactNode; sub?: React.ReactNode; back?: string; bar?: React.ReactNode; meta?: React.ReactNode; right?: React.ReactNode }) {
+/** Barra superior fija y, debajo, los avisos y el título grande de la pantalla. alerts sustituye a notices cuando se calculan aparte. */
+export function Header({ title, sub, back, bar, meta, right, notices, alerts }: { notices?: Notice[]; alerts?: React.ReactNode; title?: React.ReactNode; sub?: React.ReactNode; back?: string; bar?: React.ReactNode; meta?: React.ReactNode; right?: React.ReactNode }) {
   return (
     <>
       <header className="appbar"><div className="wrap">
@@ -29,6 +31,7 @@ export function Header({ title, sub, back, bar, meta, right }: { title?: React.R
         <span className="bt">{bar}</span>
         {right}
       </div></header>
+      {alerts ?? <Notices items={notices} />}
       {title && <div className="wrap big">
         {meta && <div className="bmeta">{meta}</div>}
         <h1>{title}</h1>
@@ -78,8 +81,8 @@ export function MainTabs({ active }: { active: MainTab }) {
 }
 
 /** Cabecera de las pantallas de un evento: el nombre va en la barra y la pantalla en el título. */
-export function EventHeader({ v, title, sub, back }: { v: EventView; title?: React.ReactNode; sub?: React.ReactNode; back?: string }) {
-  return <Header title={title} sub={sub} bar={v.b.event.name} back={back ?? '/'} right={<ShareButton v={v} />} />;
+export function EventHeader({ v, title, sub, back, error }: { v: EventView; error?: string | null; title?: React.ReactNode; sub?: React.ReactNode; back?: string }) {
+  return <Header title={title} sub={sub} bar={v.b.event.name} back={back ?? '/'} right={<ShareButton v={v} />} alerts={<EventNotices v={v} error={error} />} />;
 }
 
 /** Rayas de velocidad del logo, como fondo de las portadas. */
@@ -148,26 +151,27 @@ export function HeatRows({ v, heat }: { v: EventView; heat: HeatRow }) {
 export function Loading({ error, home }: { error?: string | null; home?: boolean }) {
   return (
     <>
-      <Header back={home ? undefined : '/'} bar={error && !home ? 'TrickFlow' : undefined} />
+      <Header back={home ? undefined : '/'} bar={error && !home ? 'TrickFlow' : undefined} notices={error ? [problem(`no se ha podido abrir. ${error}`)] : undefined} />
       <main className="wrap" aria-busy={!error}>
-        {error ? <div className="empty card" role="alert"><h3>No se pudo abrir</h3>{error}<br /><Link className="btn ghost" href="/">Volver al inicio</Link></div>
+        {error ? <div className="empty card" role="alert"><h3>No se pudo abrir</h3><Link className="btn ghost" href="/">Volver al inicio</Link></div>
           : <div className="list" role="status" aria-label="Cargando"><div className="sk" style={{ height: 190 }} />{[0, 1, 2].map(i => <div key={i} className="sk" style={{ height: 72 }} />)}</div>}
       </main>
     </>
   );
 }
 
-let toastSet: ((m: string) => void) | null = null;
-export function toast(m: string) { toastSet?.(m); }
+let toastSet: ((m: string, bad: boolean) => void) | null = null;
+/** Mensaje breve arriba. bad: algo ha fallado; se queda más tiempo. */
+export function toast(m: string, bad = false) { toastSet?.(m, bad); }
 export function Toaster() {
-  const [m, setM] = useState<string | null>(null);
-  useEffect(() => { toastSet = (x: string) => { setM(x); setTimeout(() => setM(y => (y === x ? null : y)), 3500); }; return () => { toastSet = null; }; }, []);
-  return m ? <div className="toast" role="status">{m}</div> : null;
+  const [m, setM] = useState<{ text: string; bad: boolean } | null>(null);
+  useEffect(() => { toastSet = (text, bad) => { const x = { text, bad }; setM(x); setTimeout(() => setM(y => (y === x ? null : y)), bad ? 7000 : 3500); }; return () => { toastSet = null; }; }, []);
+  return m ? <div className="toast" role={m.bad ? 'alert' : 'status'}><Icon n={m.bad ? 'alert' : 'check'} /><span>{m.bad && <b>Problema: </b>}{m.text}</span></div> : null;
 }
 
 /** Ejecuta una acción mostrando el error en un aviso. */
 export async function run(fn: () => Promise<unknown>, okMsg?: string) {
-  try { await fn(); if (okMsg) toast(okMsg); return true; } catch (e) { toast((e as Error).message || 'No se pudo guardar'); return false; }
+  try { await fn(); if (okMsg) toast(okMsg); window.dispatchEvent(new Event(SAVED)); return true; } catch (e) { toast((e as Error).message || 'No se pudo guardar', true); return false; }
 }
 
 export function Confirm({ title, text, ok, onYes, onNo }: { title: string; text: string; ok: string; onYes: () => void; onNo: () => void }) {

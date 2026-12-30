@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useSession } from '@/lib/hooks';
 import { createCircuit, loadLeagues, type LeagueRow } from '@/lib/actions';
 import { Header, MainTabs, run } from '@/components/ui';
+import { problem } from '@/components/notices';
 import { Icon } from '@/components/icons';
 import { LeagueItem } from '@/components/league-item';
 
@@ -21,9 +22,8 @@ export default function Rankings() {
   }
   return (
     <>
-      <Header title="Ligas" sub="Varias competiciones y un ranking general." />
+      <Header title="Ligas" sub="Varias competiciones y un ranking general." notices={error ? [problem(`no se ha podido cargar. ${error}`)] : undefined} />
       <main className="wrap" aria-busy={!list && !error}>
-        {error && <p className="err" role="alert">{error}</p>}
         {!list ? !error && <div className="sk" style={{ height: 78 }} /> : !list.length ? (
           <div className="empty card"><Icon n="trophy" /><h3>Aún no hay ligas</h3>{user ? 'Crea la primera y elige qué competiciones suman.' : 'Aparecerán aquí cuando una organización publique la suya.'}</div>
         ) : <div className="group">{list.map(c => <LeagueItem key={c.id} c={c} />)}</div>}

@@ -16,9 +16,9 @@ export function PublicScreen({ active, title, sub, meta, children }: {
   const id = v.b.event.id, to = paths(id, true);
   return (
     <>
-      <Header title={title?.(v)} sub={sub?.(v)} meta={meta?.(v)} bar={title ? v.b.event.name : undefined} back={title ? to.home : undefined} right={<ShareButton v={v} />} />
+      <Header title={title?.(v)} sub={sub?.(v)} meta={meta?.(v)} bar={title ? v.b.event.name : undefined} back={title ? to.home : undefined} right={<ShareButton v={v} />}
+        notices={lostAt ? [{ key: 'lost', kind: 'problem', text: `no hay conexión. Estos son los datos de las ${hm(lostAt)} y se actualizan solos al volver.` }] : undefined} />
       <main className="wrap">
-        {lostAt && <div className="note" role="status">Sin conexión. Estos son los datos de las {hm(lostAt)}; se actualizan solos al volver.</div>}
         {children(v)}
       </main>
       <Tabs label="Directo" items={[

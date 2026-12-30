@@ -20,7 +20,7 @@ export default function Registrations() {
   const isDir = v.roleOf(user?.id) === 'director';
   return (
     <>
-      <EventHeader v={v} title="Inscripciones" back={`/e/${id}/gestion`} />
+      <EventHeader v={v} error={error} title="Inscripciones" back={`/e/${id}/gestion`} />
       <main className="wrap">
         {!isDir ? <div className="note">Solo el director del evento ve las inscripciones.{!user && <> <Link href={`/login?next=/e/${id}/inscripciones`}>Entrar</Link></>}</div> : <>
           <div className="seg">{([['lista', 'Lista'], ['ajustes', 'Ajustes']] as const).map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
@@ -54,7 +54,7 @@ function List({ v, onChange, goSettings }: { v: EventView; onChange: () => void;
   async function share() {
     const url = `${window.location.origin}/e/${ev.id}/inscripcion`;
     try { if (navigator.share) await navigator.share({ title: `Inscripción · ${ev.name}`, url }); else { await navigator.clipboard.writeText(url); toast('Enlace de inscripción copiado'); } }
-    catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo copiar el enlace'); }
+    catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo copiar el enlace', true); }
   }
   return (
     <>

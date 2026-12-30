@@ -21,7 +21,7 @@ function Live({ id }: { id: string }) {
   if (!v) return <Loading error={error} />;
   return (
     <>
-      <EventHeader v={v} />
+      <EventHeader v={v} error={error} />
       <main className="wrap"><Now v={v} /></main>
       <EventTabs v={v} active="" />
     </>

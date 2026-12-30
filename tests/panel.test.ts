@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysTo, featured, find, repeated, todos, type PanelEvent, type PanelHeat } from '../lib/panel';
+import { daysTo, featured, find, panelNotices, repeated, todos, type PanelEvent, type PanelHeat } from '../lib/panel';
 
 const T = '2026-12-25';
 const ev = (id: string, p: Partial<PanelEvent>) => ({ id, name: id, role: 'director', starts_on: null, imported: null, results_at: null, reg_open: false, reg_opens_at: null, reg_closes_at: null, categories: 1, riders: 1, judges: 1, pending: 0, heats: [], ...p }) as PanelEvent;
@@ -23,10 +23,21 @@ describe('evento destacado', () => {
 describe('por hacer', () => {
   it('avisa de inscripciones, resultados sin publicar y preparación', () => {
     const l = todos([ev('a', { pending: 1 , starts_on: '2027-01-10' }), ev('b', { starts_on: '2026-12-20', heats: [heat('done')] }), ev('c', { starts_on: '2027-02-01', categories: 0, judges: 0, riders: 0 })], [], T);
-    expect(l.map(x => x.title)).toEqual(['1 inscripción por revisar', 'Resultados sin publicar', 'Falta hacer el sorteo', 'Falta añadir las categorías, los jueces y los riders']);
+    expect(l.map(x => x.text)).toEqual(['revisar 1 inscripción.', 'publicar los resultados.', 'hacer el sorteo.', 'añadir las categorías, los jueces y los riders.']);
   });
   it('no pide nada de eventos ajenos, trasladados, publicados, en curso o pasados sin series', () => {
     expect(todos([ev('a', { role: 'judge', pending: 3 }), ev('b', { imported: 'x' }), ev('c', { results_at: 'x', heats: [heat('done')] }), ev('d', { heats: [heat('done'), heat('scheduled')] }), ev('e', { starts_on: '2026-12-24', riders: 0 })], [], T)).toEqual([]);
+  });
+  it('con la inscripción abierta no pide riders ni sorteo', () => {
+    expect(todos([ev('a', { starts_on: '2027-01-10', reg_open: true })], [], T)).toEqual([]);
+  });
+  it('avisa si pasó la fecha y quedan series', () => {
+    expect(todos([ev('a', { starts_on: '2026-12-24', heats: [heat('done'), heat('scheduled')] })], [], T)).toMatchObject([{ kind: 'problem', text: 'la fecha ya ha pasado y queda 1 serie sin terminar.' }]);
+  });
+  it('siempre dice primero qué sucede', () => {
+    expect(panelNotices([], [], T)).toMatchObject([{ kind: 'now', text: 'aún no tienes eventos.' }]);
+    expect(panelNotices([ev('a', { role: 'judge', heats: [heat('live')] })], [], T)[0]).toMatchObject({ text: 'hay una serie en marcha. Entra a puntuar.', href: '/e/a/juez' });
+    expect(panelNotices([ev('a', { starts_on: '2026-12-26' })], [], T)[0]).toMatchObject({ text: 'el evento es mañana.', sub: 'a' });
   });
   it('encuentra nombres repetidos sin mirar acentos', () => {
     const r = [{ name: 'Álex Gil' }, { name: 'alex gil' }, { name: 'Noa' }];

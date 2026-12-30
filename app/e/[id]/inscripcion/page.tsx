@@ -19,7 +19,7 @@ function Register() {
   const st = regState(v.b.event), ev = v.b.event;
   return (
     <>
-      <EventHeader v={v} title={token ? 'Tu inscripción' : 'Inscripción'} back={`/e/${id}`} />
+      <EventHeader v={v} error={error} title={token ? 'Tu inscripción' : 'Inscripción'} back={`/e/${id}`} />
       <main className="wrap">
         {!token && <SavedList id={id} />}
         {token ? <Mine v={v} token={token} open={st === 'open'} />
@@ -133,7 +133,7 @@ function Mine({ v, token, open }: { v: EventView; token: string; open: boolean }
   async function share() {
     const url = window.location.href;
     try { if (navigator.share) await navigator.share({ title: `Inscripción de ${s!.name}`, url }); else { await navigator.clipboard.writeText(url); toast('Enlace copiado'); } }
-    catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo copiar el enlace'); }
+    catch (e) { if ((e as Error).name !== 'AbortError') toast('No se pudo copiar el enlace', true); }
   }
   const text = { confirmed: 'Tiene plaza.', pending: 'La organización tiene que confirmarla.', waitlist: '', cancelled: 'Ya no compite en esta categoría.' };
   return (

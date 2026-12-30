@@ -19,7 +19,7 @@ export default function Crono() {
   const blocks = v.agenda();
   return (
     <>
-      <EventHeader v={v} title="Cronograma" back={`/e/${id}`} />
+      <EventHeader v={v} error={error} title="Cronograma" back={`/e/${id}`} />
       <main className="wrap">
         {edit && isDir ? <Editor v={v} onClose={() => setEdit(false)} /> : <>
           <p className="sub">Horas previstas con {v.b.event.changeover_min} min de cambio entre series. Las series jugadas usan su hora real y lo que viene detrás se ajusta.</p>

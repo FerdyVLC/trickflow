@@ -9,6 +9,7 @@ import {
   addAthletes, clearDraw, deleteCategory, drawFirstRound, drawNextRound, removeAthlete, reorderAthletes, saveCategory, updateAthlete, type CategoryDraft, type RoundFormat,
 } from '@/lib/actions';
 import { Badge, Confirm, EventTabs, Header, HeatRows, Loading, Tie, Total, run } from '@/components/ui';
+import { EventNotices } from '@/components/notices';
 import { Result } from '@/components/result';
 import { Icon } from '@/components/icons';
 import type { CategoryRow } from '@/lib/types';
@@ -20,6 +21,8 @@ function CategoryPage() {
   const { id, cid } = useParams<{ id: string; cid: string }>();
   const params = useSearchParams();
   const [picked, setTab] = useState<Tab | null>(params.get('tab') as Tab | null);
+  // Un aviso de arriba puede pedir otra pestaña de esta misma pantalla
+  useEffect(() => { const t = params.get('tab') as Tab | null; if (t) setTab(t); }, [params]);
   const strip = useRef<HTMLDivElement>(null);
   const { user } = useSession();
   const { view: v, error } = useEvent(id);
@@ -37,9 +40,9 @@ function CategoryPage() {
   const tabs = TABS.filter(([k]) => (v.imported ? k === 'riders' || k === 'resultado' : isDir || k !== 'formato'));
   return (
     <>
-      <Header title={c.name} bar={v.b.event.name} sub={v.imported ? 'Competición trasladada' : `${PRESETS[c.preset]?.name} · ${v.formatText(c.id)}`} back={`/e/${id}/categorias`} />
+      <Header title={c.name} bar={v.b.event.name} sub={v.imported ? 'Competición trasladada' : `${PRESETS[c.preset]?.name} · ${v.formatText(c.id)}`} back={`/e/${id}/categorias`} alerts={<EventNotices v={v} error={error} />} />
       <main className="wrap">
-        <div className="subtabs" ref={strip}>{tabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>
+        <div className="subtabs" ref={strip}>{tabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => { setTab(k); window.history.replaceState(null, '', `/e/${id}/c/${cid}?tab=${k}`); }}>{n}</button>)}</div>
         {tab === 'sorteo' && <Draw v={v} c={c} isDir={isDir} />}
         {tab === 'riders' && <Riders v={v} c={c} isDir={isDir} />}
         {tab === 'ronda' && <RoundTable v={v} c={c} />}

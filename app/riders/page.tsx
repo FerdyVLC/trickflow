@@ -4,10 +4,12 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { useSession } from '@/lib/hooks';
 import { loadRiderStats, type RiderStats } from '@/lib/actions';
-import { find, repeated } from '@/lib/panel';
+import type { Notice } from '@/lib/notices';
+import { find, repeated, todos } from '@/lib/panel';
 import { nameKey } from '@/lib/season';
 import { Header, Loading, MainTabs, initials } from '@/components/ui';
 import { events1 } from '@/components/search';
+import { problem } from '@/components/notices';
 import { Icon } from '@/components/icons';
 
 let last: { user: string; list: RiderStats[] } | null = null;
@@ -28,12 +30,13 @@ function Riders() {
   const twice = repeated(list), onlyDup = dup && twice.size > 0;
   const clubs = [...new Map(list.filter(r => nameKey(r.club ?? '')).map(r => [nameKey(r.club!), r.club!]))].sort((a, b) => a[1].localeCompare(b[1], 'es'));
   const shown = find(list, r => `${r.name} ${r.club ?? ''}`, q).filter(r => (!club || nameKey(r.club ?? '') === club) && (!onlyDup || twice.has(nameKey(r.name))));
+  const notices: Notice[] = todos([], list, '').map(x => (onlyDup ? { ...x, href: undefined } : { ...x, href: undefined, onClick: () => setDup(true) }));
+  if (error) notices.unshift(problem(`no se ha podido cargar. ${error}`));
   const filtered = !!q.trim() || !!club || onlyDup;
   return (
     <>
-      <Header title="Riders" sub="Las fichas se crean solas al apuntar riders en tus eventos." />
+      <Header title="Riders" sub="Las fichas se crean solas al apuntar riders en tus eventos." notices={notices} />
       <main className="wrap">
-        {error && <p className="err" role="alert">{error}</p>}
         {list.length > 0 && <div className="filters">
           <div className="find"><Icon n="search" /><input type="text" inputMode="search" autoComplete="off" spellCheck={false} aria-label="Buscar rider" placeholder="Buscar por nombre o club" value={q} onChange={e => setQ(e.target.value)} /></div>
           {clubs.length > 1 && <select aria-label="Club" value={club} onChange={e => setClub(e.target.value)}><option value="">Todos los clubes</option>{clubs.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>}

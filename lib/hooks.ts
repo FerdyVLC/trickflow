@@ -1,9 +1,11 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { TABLES, loadBundle, loadRows, type Key } from './load';
 import { EventView } from './derive';
+import { loadEventExtras } from './actions';
+import type { EventExtras } from './notices';
 import type { EventBundle } from './types';
 
 // Se recuerdan entre pantallas para que cambiar de pestaña sea instantáneo; al abrir cada una se vuelve a leer todo.
@@ -59,13 +61,38 @@ export function useEvent(eventId: string) {
     // Con el móvil bloqueado se pueden perder avisos: al volver a la app se recarga
     const onShow = () => { if (document.visibilityState === 'visible') reload(); };
     document.addEventListener('visibilitychange', onShow);
-    return () => { document.removeEventListener('visibilitychange', onShow); sb.removeChannel(ch); };
+    window.addEventListener('online', onShow);
+    return () => { document.removeEventListener('visibilitychange', onShow); window.removeEventListener('online', onShow); sb.removeChannel(ch); };
   }, [eventId, reload]);
 
   useEffect(() => { if (bundle) bundles.set(bundle.event.id, bundle); }, [bundle]);
   const view = useMemo(() => (bundle ? new EventView(bundle) : null), [bundle]);
   return { view, error, reload };
 }
+
+/** Al guardar algo con éxito se avisa por si hay datos que no llegan en tiempo real. */
+export const SAVED = 'trickflow:saved';
+const extrasOf = new Map<string, EventExtras>();
+/** Lo que el director tiene pendiente y no viene con el evento. Si falla, los demás avisos siguen saliendo. */
+export function useEventExtras(v: EventView, userId: string | undefined): EventExtras | null {
+  const ev = v.b.event, on = v.roleOf(userId) === 'director' && !v.imported, key = `${userId}|${ev.id}`;
+  const [extras, setExtras] = useState<EventExtras | null>(null);
+  const owner = ev.owner_id === userId;
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    const load = () => { if (document.visibilityState === 'visible') loadEventExtras(ev, owner).then(x => { extrasOf.set(key, x); if (alive) setExtras(x); }, () => undefined); };
+    load();
+    const t = setInterval(load, 60000);
+    window.addEventListener(SAVED, load);
+    document.addEventListener('visibilitychange', load);
+    return () => { alive = false; clearInterval(t); window.removeEventListener(SAVED, load); document.removeEventListener('visibilitychange', load); };
+  }, [on, key, owner, ev.results_at, ev.two_rankings, v.b.athletes.length, v.b.members.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  return on ? extras ?? extrasOf.get(key) ?? null : null;
+}
+
+const watchNet = (f: () => void) => { window.addEventListener('online', f); window.addEventListener('offline', f); return () => { window.removeEventListener('online', f); window.removeEventListener('offline', f); }; };
+export const useOnline = () => useSyncExternalStore(watchNet, () => navigator.onLine, () => true);
 
 let offset: Promise<number> | null = null;
 /** Diferencia entre el reloj del servidor y el de este dispositivo, para que todos vean la misma cuenta atrás. */
