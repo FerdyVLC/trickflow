@@ -1,10 +1,12 @@
 'use client';
 import Link from 'next/link';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
-import { fmt1, fmt2, hm, type EventView } from '@/lib/derive';
+import { EventView, fmt1, fmt2, hm } from '@/lib/derive';
 import { OUT_LABEL, formatCode, maxFor, parseScore, rideLabels, rideValue, rideWarning, type OutStatus } from '@/lib/scoring';
+import { noteId, withPending } from '@/lib/outbox';
+import { flush, submitNote, usePending } from '@/lib/sync';
 import { deleteScore, setRideStatus, setRiderStatus, submitScore } from '@/lib/actions';
 import { EventHeader, EventTabs, Header, HeatControl, Loading, Out, Timer, initials, run, toast } from '@/components/ui';
 import { ClockControl, OnTrack } from '@/components/clock';
@@ -29,11 +31,18 @@ function JudgePage() {
   return <><EventHeader v={v} error={error} title={role === 'judge' ? 'Puntuar' : role ? 'Juez principal' : 'Juez'} /><main className="wrap">{body}</main><EventTabs v={v} active="juez" /></>;
 }
 
-function Judge({ v, judgeId }: { v: EventView; judgeId: string }) {
+function Judge({ v: server, judgeId }: { v: EventView; judgeId: string }) {
+  // Lo que el juez ha apuntado se ve siempre, haya llegado o no al servidor
+  const pending = usePending(judgeId, server.b.event.id);
+  const v = useMemo(() => (pending.length ? new EventView(withPending(server.b, pending)) : server), [server, pending]);
+  const waits = useMemo(() => new Set(pending.filter(x => x.state !== 'refused').map(noteId)), [pending]);
   const sch = v.schedule();
   const live = sch.filter(x => x.heat.status === 'live');
   const [sel, setSel] = useState<string | null>(null);
   const cur = live.find(x => x.heat.id === sel) ?? live[0];
+  // Al reabrir una serie, las notas que llegaron tarde salen sin esperar al siguiente intento
+  const open = live.map(x => x.heat.id).join();
+  useEffect(() => { flush(); }, [open]);
   const [pad, setPad] = useState<Pad | null>(null);
   const me = v.b.members.find(m => m.user_id === judgeId);
   if (!cur) {
@@ -46,8 +55,8 @@ function Judge({ v, judgeId }: { v: EventView; judgeId: string }) {
   const { heat: h, category: c } = cur;
   const f = v.heatFormat(h), labels = rideLabels(f);
   const aths = v.heatAthletes(h.id), outs = v.outs(h.id);
-  const mine = aths.filter(a => !outs[a]).flatMap(a => labels.filter(l => !v.idx.rideStatus(h.id, a, l.i)?.dns).map(l => v.idx.score(h.id, a, l.i, judgeId)));
-  const todo = mine.length, sent = mine.filter(s => s != null).length;
+  const mine = aths.filter(a => !outs[a]).flatMap(a => labels.filter(l => !v.idx.rideStatus(h.id, a, l.i)?.dns).map(l => ({ s: v.idx.score(h.id, a, l.i, judgeId), wait: waits.has(noteId({ heat_id: h.id, athlete_id: a, ride: l.i, judge_id: judgeId })) })));
+  const todo = mine.length, sent = mine.filter(x => x.s != null && !x.wait).length, kept = mine.filter(x => x.s != null && x.wait).length;
   return (
     <>
       <div className="who"><span className="av">{initials(me?.display_name ?? '')}</span>{me?.display_name || 'Juez'}</div>
@@ -57,7 +66,7 @@ function Judge({ v, judgeId }: { v: EventView; judgeId: string }) {
       </div>
       <OnTrack v={v} h={h} name={v.b.event.hide_names ? a => `Rider ${aths.indexOf(a) + 1}` : undefined} />
       <div className="meter"><i style={{ width: `${todo ? sent / todo * 100 : 0}%` }} /></div>
-      <p className="mini">{sent} de {todo} notas enviadas</p>
+      <p className="mini">{sent} de {todo} notas enviadas{kept > 0 && ` · ${kept} por enviar`}</p>
       {aths.map((a, i) => (
         <div key={a} className={`ath${h.clock?.a === a ? ' on' : ''}`}>
           <div className="nm"><b>{v.b.event.hide_names ? `Rider ${i + 1}` : v.athleteName(a)}</b><span className="mini">{outs[a] ? <Out s={outs[a]!} /> : `Salida ${i + 1}`}</span></div>
@@ -65,21 +74,23 @@ function Judge({ v, judgeId }: { v: EventView; judgeId: string }) {
             const s = v.idx.score(h.id, a, l.i, judgeId);
             const st = v.idx.rideStatus(h.id, a, l.i), dns = st?.dns;
             const locked = v.rules.requireApproval && !!st?.approved;
-            return <button key={l.i} className={`ride${dns ? ' dns' : s != null ? ' ok' : ''}`} disabled={!!dns || !!outs[a] || locked} aria-label={`${l.label}: ${dns ? 'DNS' : s != null ? fmt1(s) : 'sin nota'}${locked ? ', aprobada' : ''}`}
+            const wait = waits.has(noteId({ heat_id: h.id, athlete_id: a, ride: l.i, judge_id: judgeId }));
+            return <button key={l.i} className={`ride${dns ? ' dns' : wait ? ' wait' : s != null ? ' ok' : ''}`} disabled={!!dns || !!outs[a] || locked} aria-label={`${l.label}: ${dns ? 'DNS' : s != null ? fmt1(s) : 'sin nota'}${locked ? ', aprobada' : wait ? ', por enviar' : ''}`}
               onClick={() => setPad({ heat: h, athlete: a, ride: l.i, val: s != null ? String(s).replace('.', ',') : '' })}>
-              <small>{l.short}{locked && ' ✓'}</small>{dns ? 'DNS' : s != null ? fmt1(s) : '—'}</button>;
+              <small>{l.short}{locked ? ' ✓' : wait && ' …'}</small>{dns ? 'DNS' : s != null ? fmt1(s) : '—'}</button>;
           })}</div>
         </div>
       ))}
-      {pad && <Keypad v={v} judgeId={judgeId} pad={pad} setPad={setPad} />}
+      {pad && <Keypad v={v} server={server} judgeId={judgeId} pad={pad} setPad={setPad} />}
     </>
   );
 }
 
 type Pad = { heat: HeatRow; athlete: string; ride: number; val: string };
 /** Teclado de notas. Con asJudge, el juez principal escribe la nota de ese juez. */
-function Keypad({ v, judgeId, pad, setPad, asJudge }: {
-  v: EventView; judgeId: string; asJudge?: string;
+function Keypad({ v, server = v, judgeId, pad, setPad, asJudge }: {
+  /** server: el evento sin las notas que siguen en el móvil. */
+  v: EventView; server?: EventView; judgeId: string; asJudge?: string;
   pad: Pad;
   setPad: (p: Pad | null) => void;
 }) {
@@ -106,7 +117,20 @@ function Keypad({ v, judgeId, pad, setPad, asJudge }: {
     const val = parseScore(pad.val, max);
     if (val == null) { toast('Escribe una nota válida.', true); return; }
     const p = pad; setPad(null);
-    await run(() => submitScore(v.b.event.id, p.heat.id, p.athlete, p.ride, val, judgeId), `Nota enviada: ${fmt1(val)}`);
+    if (!asJudge) { await keep(p, val); return; }
+    await run(() => submitScore(v.b.event.id, p.heat.id, p.athlete, p.ride, val, judgeId), `Nota guardada: ${fmt1(val)}`);
+  }
+  /** La nota propia se guarda primero en el móvil: si no hay cobertura, se envía sola después. */
+  async function keep(p: Pad, value: number | null) {
+    const left = await submitNote({
+      event_id: v.b.event.id, heat_id: p.heat.id, athlete_id: p.athlete, ride: p.ride, judge_id: judgeId, value,
+      label: `${hide ? `Rider ${idx + 1}` : v.athleteName(p.athlete)}, ${label?.short}`, heat: `${c.name}, ${v.heatName(p.heat)}`,
+    }, server.idx.score(p.heat.id, p.athlete, p.ride, judgeId) ?? null);
+    const what = value == null ? 'Nota borrada' : `Nota enviada: ${fmt1(value)}`;
+    if (!left) toast(what);
+    else if (left.state === 'waiting') toast('Guardado en el móvil. Se envía solo al volver la conexión.');
+    else if (left.state === 'closed') toast('La serie está cerrada. Tu nota sigue guardada en el móvil.', true);
+    else toast(`No se ha guardado: ${left.why}.`, true);
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -125,7 +149,7 @@ function Keypad({ v, judgeId, pad, setPad, asJudge }: {
         <div className={`disp${pad.val ? '' : ' zero'}`}>{pad.val || '0'}<small> / {max}</small></div>
         <div className="keys">{['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map(k => <button key={k} aria-label={k === '⌫' ? 'Borrar' : k} onClick={() => key(k)}>{k === '⌫' ? <Icon n="erase" /> : k}</button>)}</div>
         <button className="btn y full" onClick={send}>{asJudge ? 'Guardar nota' : 'Enviar nota'}</button>
-        {existing != null && <button className="btn ghost full" style={{ marginTop: 8 }} onClick={() => { const p = pad; setPad(null); run(() => deleteScore(p.heat.id, p.athlete, p.ride, judgeId)); }}>{asJudge ? 'Borrar esta nota' : 'Borrar mi nota'}</button>}
+        {existing != null && <button className="btn ghost full" style={{ marginTop: 8 }} onClick={() => { const p = pad; setPad(null); if (asJudge) run(() => deleteScore(p.heat.id, p.athlete, p.ride, judgeId)); else keep(p, null); }}>{asJudge ? 'Borrar esta nota' : 'Borrar mi nota'}</button>}
       </div>
     </div>
   );

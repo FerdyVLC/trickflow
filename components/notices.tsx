@@ -3,19 +3,22 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useEventExtras, useNow, useOnline, useSession } from '@/lib/hooks';
-import type { EventView } from '@/lib/derive';
+import { EventView } from '@/lib/derive';
 import { eventNotices, type Notice, type NoticeKind } from '@/lib/notices';
+import { pendingNotices, withPending, type Pending } from '@/lib/outbox';
+import { dropNotes, usePending } from '@/lib/sync';
 import { Icon, type IconName } from './icons';
+import { Confirm } from './confirm';
 
 const KIND: Record<NoticeKind, [string, IconName]> = { now: ['Ahora', 'live'], missing: ['Falta', 'list'], problem: ['Problema', 'alert'] };
 const SHOWN = 3;
 export const problem = (text: string): Notice => ({ key: text, kind: 'problem', text });
 
 /** Franja amarilla de arriba: qué sucede, qué falta y qué problema hay. Sin conexión lo dice en cualquier pantalla. */
-export function Notices({ items = [] }: { items?: Notice[] }) {
+export function Notices({ items = [], offline = 'no hay conexión. Lo que hagas no se guardará hasta que vuelva.' }: { items?: Notice[]; offline?: string }) {
   const online = useOnline(), path = usePathname();
   const [all, setAll] = useState(false);
-  const list = online || items.some(x => x.key === 'lost') ? items : [{ key: 'offline', kind: 'problem' as const, text: 'no hay conexión. Lo que hagas no se guardará hasta que vuelva.' }, ...items];
+  const list = online || items.some(x => x.key === 'lost' || x.key === 'waiting') ? items : [{ key: 'offline', kind: 'problem' as const, text: offline }, ...items];
   if (!list.length) return null;
   const shown = all ? list : list.slice(0, SHOWN);
   return (
@@ -35,6 +38,16 @@ export function Notices({ items = [] }: { items?: Notice[] }) {
 /** Avisos de un evento según quién lo mira. error: la última lectura falló y lo que se ve puede ser antiguo. */
 export function EventNotices({ v, error }: { v: EventView; error?: string | null }) {
   const { user } = useSession(), extras = useEventExtras(v, user?.id), online = useOnline(), now = useNow(60000);
-  const list = useMemo(() => eventNotices(v, user?.id, extras, now), [v, user?.id, extras, now]);
-  return <Notices items={error && online ? [problem('no se ha podido actualizar. Lo que ves puede no estar al día.'), ...list] : list} />;
+  const judge = v.roleOf(user?.id) === 'judge', pending = usePending(user?.id, v.b.event.id);
+  const [drop, setDrop] = useState<Pending[] | null>(null);
+  // Lo que el juez ya ha apuntado, aunque no haya llegado, no le falta por puntuar
+  const list = useMemo(() => [
+    ...pendingNotices(pending, l => (l[0].state === 'closed' ? setDrop(l) : dropNotes(l))),
+    ...eventNotices(pending.length ? new EventView(withPending(v.b, pending)) : v, user?.id, extras, now),
+  ], [v, user?.id, extras, now, pending]);
+  return <>
+    <Notices offline={judge ? 'no hay conexión. Puedes seguir puntuando: las notas se guardan en este móvil y se envían solas al volver.' : undefined}
+      items={error && online ? [problem('no se ha podido actualizar. Lo que ves puede no estar al día.'), ...list] : list} />
+    {drop && <Confirm title={drop.length === 1 ? '¿Quitar esta nota?' : `¿Quitar estas ${drop.length} notas?`} text="Se borran de este móvil y no se enviarán. Hazlo solo si el juez principal ya las tiene." ok="Quitar" onYes={() => { dropNotes(drop); setDrop(null); }} onNo={() => setDrop(null)} />}
+  </>;
 }

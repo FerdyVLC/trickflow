@@ -89,7 +89,7 @@ export const GUIDES: Guide[] = [
         title: 'Si quieres probar más',
         points: [
           'La pizarra: abre **Gestión** y **Pizarra** en un ordenador con la cuenta del director, con una serie en marcha.',
-          'Sin cobertura: pon un móvil en modo avión. Tiene que salir un aviso amarillo, y lo que se envíe mientras tanto no se guarda.',
+          'Sin cobertura: pon un móvil en modo avión. Pon una nota: la casilla sale con el borde verde y un aviso dice que está guardada en el móvil. Al quitar el modo avión, se envía sola.',
           'El enlace del público no funciona mientras el evento sea privado. Para probarlo tendrías que hacerlo público un momento, y saldría en la portada.',
         ],
       },
@@ -177,7 +177,7 @@ export const GUIDES: Guide[] = [
           s('Comprueba que cada juez abre su enlace y ve «Esperando a que empiece una serie».'),
           s('Abre **Pizarra** en el ordenador conectado a la pantalla y pulsa **Pantalla completa**.'),
           s('En **Enlace para el público** tienes el código QR para que la gente siga la competición desde su móvil, sin cuenta.'),
-          s('Lleva las hojas de jueces en papel por si falla la conexión: **Gestión**, **Imprimir y exportar**, **Hojas de jueces**.'),
+          s('Lleva las hojas de jueces en papel por si se queda un móvil sin batería o sin conexión mucho rato: **Gestión**, **Imprimir y exportar**, **Hojas de jueces**.'),
         ],
       },
       {
@@ -292,7 +292,7 @@ export const GUIDES: Guide[] = [
       { title: 'A alguien no le llega la invitación o la confirmación de su inscripción', points: ['Que mire en la carpeta de correo no deseado.', 'Comprueba que la dirección está bien escrita. En **Gestión** ves si el email ha salido: los de los jueces en la pestaña **Jueces** y los de los riders en **Inscripciones**, al abrir su nombre.', 'La app envía como mucho 80 al día. Los que pasan de ahí salen al día siguiente.'] },
       { title: 'Un juez no recibe el email para confirmar su cuenta', points: ['Que mire en la carpeta de correo no deseado.', 'Si no llega, que avise al director. Conviene comprobarlo días antes del evento.'] },
       { title: 'Una nota no cuenta', points: ['Falta algún juez por puntuar. El juez principal ve quién en la pestaña **Juez**.', 'El evento exige aprobación y nadie la ha aprobado.', 'Hacen falta más jueces de los que hay en el panel. Se cambia en **Gestión**, pestaña **Datos**.'] },
-      { title: 'No hay conexión', points: ['Sale un aviso amarillo. Lo que envíes sin conexión no se guarda, así que apunta las notas en papel y ponlas cuando vuelva.', 'Al recuperarla, la pantalla se pone al día sola.'] },
+      { title: 'No hay conexión', points: ['Si juzgas, sigue puntuando sin cerrar la app. Las notas se guardan en tu móvil y se envían solas al volver la conexión. Hasta entonces, la casilla tiene solo el borde verde.', 'No recargues la página ni cierres la app sin conexión: no se podrá abrir hasta que vuelva. Las notas que ya habías puesto no se pierden.', 'Si la serie se cierra antes de que lleguen, sale un aviso con esas notas. Díselas al juez principal o pídele que la reabra, y se envían solas.', 'Si el juez principal ya ha puesto esa nota por ti, vale la suya y te sale un aviso.', 'Lo demás, como iniciar series, aprobar notas o cambiar el evento, sí necesita conexión.'] },
       { title: 'La serie se cerró sin querer', points: ['El juez principal pulsa **Reabrir serie**. Las notas siguen ahí.'] },
       { title: 'El público no puede ver el directo', points: ['El evento es privado. El director lo cambia en **Gestión**, pestaña **Datos**, con **Evento público**.'] },
       { title: 'No aparece el botón para rehacer el sorteo', points: ['Solo se puede rehacer si no ha empezado ninguna serie ni hay notas. Para mover a alguien, abre su serie y pulsa **Cambiar riders**.'] },

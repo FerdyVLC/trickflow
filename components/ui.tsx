@@ -9,7 +9,9 @@ import { OUT_LABEL, type OutStatus } from '@/lib/scoring';
 import type { HeatRow, HeatStatus } from '@/lib/types';
 import { setHeatStatus } from '@/lib/actions';
 import { Icon, type IconName } from './icons';
+import { flush } from '@/lib/sync';
 import { EventNotices, Notices, problem } from './notices';
+export { Confirm } from './confirm';
 import { ShareButton } from './share';
 
 const MARK_T = 'M24.2 14.4L58.5 14.4L55.8 24.1L21.5 24.1zM34.7 24.1L45.2 24.1L38.1 49.6L27.5 49.6z';
@@ -175,19 +177,22 @@ export function Toaster() {
   return m ? <div className="toast" role={m.bad ? 'alert' : 'status'}><Icon n={m.bad ? 'alert' : 'check'} /><span>{m.bad && <b>Problema: </b>}{m.text}</span></div> : null;
 }
 
-/** Ejecuta una acción mostrando el error en un aviso. */
-export async function run(fn: () => Promise<unknown>, okMsg?: string) {
-  try { await fn(); if (okMsg) toast(okMsg); window.dispatchEvent(new Event(SAVED)); return true; } catch (e) { toast((e as Error).message || 'No se pudo guardar', true); return false; }
+/** Envía las notas que quedaron en el móvil, en cualquier pantalla: al abrir la app, al volver a ella y al recuperar la conexión. */
+export function Outbox() {
+  useEffect(() => {
+    const go = () => { if (document.visibilityState === 'visible') flush(); };
+    go();
+    window.addEventListener('online', go); document.addEventListener('visibilitychange', go);
+    return () => { window.removeEventListener('online', go); document.removeEventListener('visibilitychange', go); };
+  }, []);
+  return null;
 }
 
-export function Confirm({ title, text, ok, onYes, onNo }: { title: string; text: string; ok: string; onYes: () => void; onNo: () => void }) {
-  return (
-    <div className="ov" style={{ alignItems: 'center' }}>
-      <div className="modal" role="alertdialog" aria-modal="true" aria-label={title}><h3>{title}</h3><p>{text}</p>
-        <div className="row"><button className="btn ghost" style={{ flex: 1 }} onClick={onNo}>Cancelar</button><button className="btn r" style={{ flex: 1 }} onClick={onYes}>{ok}</button></div>
-      </div>
-    </div>
-  );
+/** Lo que dice cada navegador cuando no hay red. */
+const NO_NET = /failed to fetch|load failed|networkerror|timed? ?out/i;
+/** Ejecuta una acción mostrando el error en un aviso. */
+export async function run(fn: () => Promise<unknown>, okMsg?: string) {
+  try { await fn(); if (okMsg) toast(okMsg); window.dispatchEvent(new Event(SAVED)); return true; } catch (e) { const m = (e as Error).message; toast(NO_NET.test(m) ? 'No hay conexión y no se ha guardado. Vuelve a intentarlo.' : m || 'No se pudo guardar', true); return false; }
 }
 
 export function HeatControl({ h }: { h: HeatRow }) {
