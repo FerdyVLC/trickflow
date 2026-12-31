@@ -5,6 +5,8 @@ import { supabase } from './supabase';
 import { TABLES, loadBundle, loadRows, type Key } from './load';
 import { EventView } from './derive';
 import { loadEventExtras } from './actions';
+import { SENT, STALE, type SentDetail } from './sync';
+import { putNote } from './outbox';
 import type { EventExtras } from './notices';
 import type { EventBundle } from './types';
 
@@ -60,9 +62,18 @@ export function useEvent(eventId: string) {
     ch.subscribe();
     // Con el móvil bloqueado se pueden perder avisos: al volver a la app se recarga
     const onShow = () => { if (document.visibilityState === 'visible') reload(); };
+    // La nota que acaba de llegar al servidor se pinta ya, sin esperar al aviso. Si llegó tarde, puede faltar algo más
+    const onSent = (e: Event) => {
+      const { note, late } = (e as CustomEvent<SentDetail>).detail;
+      if (note.event_id !== eventId) return;
+      setBundle(b => (b ? { ...b, scores: putNote(b.scores, note) } : b));
+      if (late) reload();
+    };
     document.addEventListener('visibilitychange', onShow);
     window.addEventListener('online', onShow);
-    return () => { document.removeEventListener('visibilitychange', onShow); window.removeEventListener('online', onShow); sb.removeChannel(ch); };
+    window.addEventListener(SENT, onSent);
+    window.addEventListener(STALE, reload);
+    return () => { window.removeEventListener(SENT, onSent); window.removeEventListener(STALE, reload); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('online', onShow); sb.removeChannel(ch); };
   }, [eventId, reload]);
 
   useEffect(() => { if (bundle) bundles.set(bundle.event.id, bundle); }, [bundle]);
