@@ -19,7 +19,7 @@ function LoginForm() {
   const next = params.get('next') || '/';
   const router = useRouter();
   const { user } = useSession();
-  const [mode, setMode] = useState<Mode>('login');
+  const [mode, setMode] = useState<Mode>(params.get('alta') ? 'signup' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [info, setInfo] = useState<string | null>(null);

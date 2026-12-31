@@ -9,7 +9,7 @@ import type { PanelEvent, PanelHeat } from './panel';
 import { eventPhase, isOver, leaguePhase, localNow, type Dated, type Phase } from './phase';
 import type { EventExtras } from './notices';
 import type { PlanItem } from './schedule';
-import type { CategoryRow, CircuitEventRow, CircuitRow, EntryStatus, EventRow, HeatRow, RegistrationRow, RegistrationStatus, ResultDbRow, RiderPrivate, RiderRow, Role } from './types';
+import type { CategoryRow, CircuitEventRow, CircuitRow, EmailRow, EntryStatus, EventRow, HeatRow, InviteRow, RegistrationRow, RegistrationStatus, ResultDbRow, RiderPrivate, RiderRow, Role } from './types';
 
 async function ok<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
   const { data, error } = await p;
@@ -28,6 +28,13 @@ export async function updateEvent(id: string, patch: Record<string, unknown>) {
 
 export async function invite(eventId: string, email: string, role: Role, name: string) {
   return ok(supabase().rpc('invite_member', { e: eventId, mail: email, r: role, name })) as Promise<string>;
+}
+/** Invitados que aún no han creado su cuenta. */
+export async function loadInvites(eventId: string) { return ok(supabase().from('event_invites').select('id,event_id,email,role,display_name').eq('event_id', eventId).order('created_at')) as Promise<InviteRow[]>; }
+export async function removeInvite(id: string) { await ok(supabase().from('event_invites').delete().eq('id', id)); }
+/** Envíos de los últimos 30 días, del más nuevo al más antiguo: al equipo o a quien se ha inscrito. */
+export async function loadEmails(eventId: string, kinds: ('invite' | 'member' | 'registration' | 'place')[]) {
+  return pages<EmailRow>((a, b) => supabase().from('emails').select('to_email,registration_id,created_at,sent_at,failed_at', { count: 'exact' }).eq('event_id', eventId).in('kind', kinds).order('created_at', { ascending: false }).order('id').range(a, b));
 }
 export async function removeMember(eventId: string, userId: string) {
   await ok(supabase().from('event_members').delete().eq('event_id', eventId).eq('user_id', userId));

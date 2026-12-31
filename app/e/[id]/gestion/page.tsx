@@ -5,13 +5,13 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEvent, useSession } from '@/lib/hooks';
 import { DISCIPLINES, type EventView } from '@/lib/derive';
 import { resultsStale } from '@/lib/notices';
-import { regState, when } from '@/lib/registration';
-import { createCategory, deleteEvent, invite, loadLeaguesOf, loadResults, moveCategories, publishResults, removeMember, setInLeague, updateEvent } from '@/lib/actions';
+import { emailState, regState, when } from '@/lib/registration';
+import { createCategory, deleteEvent, invite, loadEmails, loadInvites, loadLeaguesOf, loadResults, moveCategories, publishResults, removeInvite, removeMember, setInLeague, updateEvent } from '@/lib/actions';
 import { Confirm, EventHeader, EventTabs, Loading, initials, run } from '@/components/ui';
 import { OfficialSetup } from '@/components/official';
 import { ShareSheet } from '@/components/share';
 import { Icon } from '@/components/icons';
-import type { ResultDbRow, Role } from '@/lib/types';
+import type { EmailRow, InviteRow, ResultDbRow, Role } from '@/lib/types';
 
 const ROLE_LABEL: Record<Role, string> = { judge: 'Juez del panel', head_judge: 'Juez principal', director: 'Director' };
 
@@ -128,13 +128,21 @@ function Cats({ v }: { v: EventView }) {
 function Team({ v }: { v: EventView }) {
   const [f, setF] = useState({ email: '', name: '', role: 'judge' as Role });
   const ev = v.b.event;
+  const [wait, setWait] = useState<InviteRow[]>([]), [mails, setMails] = useState<EmailRow[]>([]);
+  const members = v.b.members.length;
+  const load = useCallback(() => Promise.all([loadInvites(ev.id), loadEmails(ev.id, ['invite'])]).then(([i, m]) => { setWait(i); setMails(m); }, () => undefined), [ev.id]);
+  // El envío tarda unos segundos: se mira otra vez para enseñar si ha salido
+  const queued = wait.some(i => { const m = mails.find(x => x.to_email === i.email); return m && !m.sent_at && !m.failed_at; });
+  useEffect(() => { load(); }, [load, members]);
+  useEffect(() => { if (!queued) return; const t = setInterval(load, 5000); return () => clearInterval(t); }, [queued, load]);
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!f.email.includes('@') || !f.name.trim()) return run(async () => { throw new Error('Escribe nombre y email.'); });
     let r = '';
     if (await run(async () => { r = await invite(ev.id, f.email.trim(), f.role, f.name.trim()); })) {
-      run(async () => undefined, r === 'member' ? `${f.name} añadido` : `Invitación guardada: ${f.name} entrará al registrarse con ${f.email}`);
+      run(async () => undefined, r === 'member' ? `${f.name} ya está en el equipo` : `${f.name} entrará al crear su cuenta con ${f.email}`);
       setF({ ...f, email: '', name: '' });
+      load();
     }
   }
   return <>
@@ -143,6 +151,11 @@ function Team({ v }: { v: EventView }) {
       <div key={m.user_id} className="item"><span className="av">{initials(m.display_name)}</span><span className="tx"><b>{m.display_name || 'Sin nombre'}</b><span className="sub">{ROLE_LABEL[m.role]}</span></span>
         <button className="x" aria-label={`Quitar ${m.display_name}`} onClick={() => run(() => removeMember(ev.id, m.user_id))}><Icon n="close" /></button></div>
     ))}</div>
+    {wait.length > 0 && <><div className="sec"><h2>Invitados sin cuenta</h2></div>
+      <div className="group">{wait.map(i => { const m = mails.find(x => x.to_email === i.email); return (
+        <div key={i.id} className="item"><span className="tx"><b>{i.display_name || i.email}</b><span className="sub">{ROLE_LABEL[i.role]} · {i.email}</span>{m && <span className="sub">{emailState(m)}</span>}</span>
+          {(!m || m.sent_at || m.failed_at) && <button className="lnk" aria-label={`Reenviar a ${i.display_name}`} onClick={async () => { await run(() => invite(ev.id, i.email, i.role, i.display_name), 'Enviamos otra vez la invitación'); load(); }}>Reenviar</button>}
+          <button className="x" aria-label={`Retirar la invitación de ${i.display_name}`} onClick={async () => { await run(() => removeInvite(i.id), 'Invitación retirada'); load(); }}><Icon n="close" /></button></div>); })}</div></>}
     <form className="card" style={{ marginTop: 12 }} onSubmit={send}>
       <h3>Invitar</h3>
       <div className="cols" style={{ marginTop: 8 }}>
@@ -151,7 +164,7 @@ function Team({ v }: { v: EventView }) {
       </div>
       <div className="chips" style={{ marginTop: 8 }}>{(Object.keys(ROLE_LABEL) as Role[]).map(r => <button type="button" key={r} className={`chip${f.role === r ? ' on' : ''}`} onClick={() => setF({ ...f, role: r })}>{ROLE_LABEL[r]}</button>)}</div>
       <button className="btn y full" style={{ marginTop: 14 }} type="submit">Invitar</button>
-      <p className="hint" style={{ marginTop: 8 }}>Envíales el enlace para los jueces, que está en Enlace para el público. Cada juez entra con su email y ve la serie en marcha.</p>
+      <p className="hint" style={{ marginTop: 8 }}>Le llega un email con el enlace para entrar. Tiene que usar esa misma dirección. Si no lo ve, que mire en el correo no deseado.</p>
     </form>
   </>;
 }

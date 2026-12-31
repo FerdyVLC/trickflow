@@ -1,5 +1,5 @@
 // Reglas de la inscripción en el cliente, para avisar antes de enviar. Quien decide es la base de datos (register_rider).
-import type { CategoryRow, EntryStatus, EventRow } from './types';
+import type { CategoryRow, EmailRow, EntryStatus, EventRow } from './types';
 
 export const ENTRY_LABEL: Record<EntryStatus, string> = { confirmed: 'Confirmada', pending: 'Pendiente', waitlist: 'En espera', cancelled: 'Cancelada' };
 
@@ -35,3 +35,9 @@ export function toLocalInput(iso: string | null): string {
 }
 export const fromLocalInput = (s: string) => (s ? new Date(s).toISOString() : null);
 export const when = (iso: string) => new Date(iso).toLocaleString('es-ES', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+/** Cómo va un email automático. */
+export function emailState(m: Pick<EmailRow, 'sent_at' | 'failed_at'> | undefined): string {
+  if (!m) return '';
+  return m.sent_at ? `Email enviado el ${when(m.sent_at)}` : m.failed_at ? 'No se pudo enviar el email' : 'Email en cola, saldrá en unos minutos';
+}

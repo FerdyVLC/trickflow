@@ -14,6 +14,7 @@ Stack: **Next.js 16 (App Router) + Supabase (Postgres, Auth, Realtime) + Vercel*
 | Cronograma (días, pistas, pausas, horas fijas, retrasos) y exportación a CSV | `lib/schedule.ts`, `lib/export.ts` + tests en `tests/` |
 | Inscripción online (plazo, edades, plazas y lista de espera; los datos personales solo los lee el director) | `lib/registration.ts`, `supabase/migrations/0006_inscripciones.sql`, `0011_dni_en_inscripcion.sql` |
 | Directo para el público: enlace y código QR, sin cuenta y solo para mirar. El público no abre conexiones de tiempo real (son limitadas y las usan los jueces): pide cada 5 segundos una copia que la CDN comparte entre todos | `app/directo/`, `app/api/directo/`, `lib/live.tsx`, `lib/snapshot.ts` |
+| Emails automáticos con Resend: invitación al equipo, inscripción recibida y plaza conseguida después. La base de datos los pone en cola y llama a `/api/emails` (pg_net); los que fallan se reintentan cada 5 minutos (pg_cron). Tope de 80 al día para dejar cupo a los emails de cuentas (`email_config.daily_cap`) | `lib/emails.ts`, `app/api/emails/`, `supabase/migrations/0012_emails.sql` |
 | Portada pública para quien entra sin cuenta: eventos y ligas públicos, próximos, en curso o finalizados. El estado sale solo de la fecha, el cronograma, las series y los resultados publicados | `components/landing.tsx`, `lib/phase.ts` |
 | Ligas: competiciones asociadas, ranking general publicado o provisional, clubes, ficha única de cada rider y resultados oficiales. Las categorías salen siempre en el mismo orden (`categoryRank`); en un evento, el director puede cambiarlo | `lib/season.ts`, `supabase/migrations/0007_temporada.sql`, `0008_ligas.sql` |
 | Campeonatos oficiales con dos rankings, en una competición o en una liga: el de la competición, con todos, y el oficial, solo con riders con DNI español y los puestos recolocados. De cada ficha se guarda sí o no, nunca el número, y es un dato privado | `lib/official.ts`, `components/official.tsx`, `supabase/migrations/0010_ranking_oficial.sql` |
@@ -39,12 +40,13 @@ Roles: **director** (dueño o invitado como director: configura todo), **juez pr
 1. Sube este proyecto a un repositorio de GitHub.
 2. En Vercel: *Add New → Project*, importa el repositorio (detecta Next.js solo).
 3. Añade las dos variables de entorno del paso 4 y despliega.
+4. Para los emails automáticos, añade `RESEND_API_KEY` (clave de Resend con permiso solo de envío) y vuelve a desplegar. Si la app no está en `trickflow.vercel.app`, pon `SITE_URL` y cambia `url` en la tabla `email_config`.
 
 ## Comandos
 
 - `npm test`: tests de la lógica de puntuación.
 - `npm run typecheck` y `npm run build`: comprobaciones de tipos y compilación.
-- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después las migraciones, `supabase/tests/01_rls_checks.sql` y `supabase/tests/02_resultado_correcto.sql`. `03_dia_del_evento.sql`, `04_inscripciones.sql`, `05_temporada.sql`, `06_ligas.sql`, `07_traslado.sql`, `08_ranking_oficial.sql` y `09_dni_en_inscripcion.sql` van después de 01, cada una en otra base, porque 02 borra el evento.
+- Pruebas de permisos en un Postgres local: `psql -f supabase/tests/00_stub_local.sql`, después las migraciones, `supabase/tests/01_rls_checks.sql` y `supabase/tests/02_resultado_correcto.sql`. `03_dia_del_evento.sql`, `04_inscripciones.sql`, `05_temporada.sql`, `06_ligas.sql`, `07_traslado.sql`, `08_ranking_oficial.sql`, `09_dni_en_inscripcion.sql` y `10_emails.sql` van después de 01, cada una en otra base, porque 02 borra el evento.
 
 ## Pendiente (siguientes pasos)
 
