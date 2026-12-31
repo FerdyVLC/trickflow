@@ -10,6 +10,8 @@ import type { HeatRow, HeatStatus } from '@/lib/types';
 import { setHeatStatus } from '@/lib/actions';
 import { Icon, type IconName } from './icons';
 import { flush } from '@/lib/sync';
+import { NO_NET, pruneCopies } from '@/lib/device';
+import { saveFor } from '@/lib/offline';
 import { EventNotices, Notices, problem } from './notices';
 export { Confirm } from './confirm';
 import { ShareButton } from './share';
@@ -188,8 +190,14 @@ export function Outbox() {
   return null;
 }
 
-/** Lo que dice cada navegador cuando no hay red. */
-const NO_NET = /failed to fetch|load failed|networkerror|timed? ?out/i;
+/** Guarda en el dispositivo lo necesario para abrir la app sin conexión. Solo con cuenta: el público no lo necesita. */
+export function Offline() {
+  const { user } = useSession(), path = usePathname(), on = !!user;
+  useEffect(() => { if (on) pruneCopies(); }, [on]);
+  useEffect(() => { if (on) saveFor(path); }, [on, path]);
+  return null;
+}
+
 /** Ejecuta una acción mostrando el error en un aviso. */
 export async function run(fn: () => Promise<unknown>, okMsg?: string) {
   try { await fn(); if (okMsg) toast(okMsg); window.dispatchEvent(new Event(SAVED)); return true; } catch (e) { const m = (e as Error).message; toast(NO_NET.test(m) ? 'No hay conexión y no se ha guardado. Vuelve a intentarlo.' : m || 'No se pudo guardar', true); return false; }

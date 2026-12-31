@@ -3,34 +3,40 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/hooks';
 import { loadPhases, loadPublicEvents, loadTeamEvents } from '@/lib/actions';
+import { loadError, readWithCopy, saveCopy } from '@/lib/device';
 import type { Phase } from '@/lib/phase';
 import { isLive, panelNotices, type PanelEvent } from '@/lib/panel';
 import type { EventRow } from '@/lib/types';
 import { EventItem } from './event-item';
 import { Icon } from './icons';
-import { problem } from './notices';
+import { copyNotice, problem } from './notices';
 import { Header, MainTabs } from './ui';
 
 type Mine = PanelEvent & { phase: Phase };
 type Other = EventRow & { phase: Phase };
-let last: { user?: string; mine: Mine[]; others: Other[] } | null = null;
+interface Data { user?: string; mine: Mine[]; others: Other[] }
+let last: Data | null = null;
 
 /** Todos los eventos, según estén en curso, por llegar o finalizados. Con cuenta, los propios y, aparte, los públicos de otras organizaciones. */
 export function EventList() {
   const { user, ready } = useSession();
   const [data, setData] = useState(last);
   const [error, setError] = useState<string | null>(null);
+  const [copyAt, setCopyAt] = useState<number | null>(null);
   const [tab, setTab] = useState<'mine' | 'others'>('mine');
   useEffect(() => {
     if (!ready) return;
     let on = true;
     (async () => {
-      const [mine, pub] = await Promise.all([user ? loadTeamEvents(user.id) : [], loadPublicEvents()]);
-      const phases = await loadPhases(mine);
-      const ids = new Set(mine.map(e => e.id));
-      last = { user: user?.id, mine: mine.map(e => ({ ...e, phase: phases.get(e.id)! })), others: pub.filter(e => !ids.has(e.id)) };
-      if (on) { setData(last); setError(null); }
-    })().catch(e => { if (on) setError((e as Error).message); });
+      last = await readWithCopy<Data>('eventos', async () => {
+        const [mine, pub] = await Promise.all([user ? loadTeamEvents(user.id) : [], loadPublicEvents()]);
+        const phases = await loadPhases(mine);
+        const ids = new Set(mine.map(e => e.id));
+        return { user: user?.id, mine: mine.map(e => ({ ...e, phase: phases.get(e.id)! })), others: pub.filter(e => !ids.has(e.id)) };
+      }, c => { if (on && last?.user !== user?.id && c.data.user === user?.id) { setData(c.data); setCopyAt(c.at); } });
+      if (user) saveCopy('eventos', last, user.id);
+      if (on) { setData(last); setError(null); setCopyAt(null); }
+    })().catch(e => { if (on) setError(loadError(e)); });
     return () => { on = false; };
   }, [ready, user?.id]);
 
@@ -46,7 +52,7 @@ export function EventList() {
   ];
   return (
     <>
-      <Header title="Eventos" notices={error ? [problem(`no se ha podido cargar. ${error}`)] : user && d ? panelNotices(d.mine, [], today) : undefined} right={ready && (user ? <Link className="btn y sm" href="/nuevo"><Icon n="plus" />Nuevo evento</Link> : <Link className="btn sm" href="/login">Entrar</Link>)} />
+      <Header title="Eventos" notices={copyAt && d ? [copyNotice(copyAt)] : error ? [problem(`no se ha podido cargar. ${error}`)] : user && d ? panelNotices(d.mine, [], today) : undefined} right={ready && (user ? <Link className="btn y sm" href="/nuevo"><Icon n="plus" />Nuevo evento</Link> : <Link className="btn sm" href="/login">Entrar</Link>)} />
       <main className="wrap">
         {user && !!d?.others.length && <div className="seg">{([['mine', 'Mis eventos'], ['others', 'De otras organizaciones']] as const).map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{n}</button>)}</div>}
         {!d ? !error && <div className="list" role="status" aria-label="Cargando">{[0, 1, 2, 3].map(i => <div key={i} className="sk" style={{ height: 78 }} />)}</div> : events.length === 0 ? (

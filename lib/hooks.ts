@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { supabase } from './supabase';
+import { storedSession, supabase } from './supabase';
+import { clearCopies, dropCopy, loadError, readWithCopy, saveCopy } from './device';
 import { TABLES, loadBundle, loadRows, type Key } from './load';
 import { EventView } from './derive';
 import { loadEventExtras } from './actions';
@@ -13,18 +14,44 @@ import type { EventBundle } from './types';
 // Se recuerdan entre pantallas para que cambiar de pestaña sea instantáneo; al abrir cada una se vuelve a leer todo.
 let lastSession: Session | null | undefined;
 const bundles = new Map<string, EventBundle>();
+/** Eventos que se ven desde la copia del dispositivo, y de cuándo es. */
+const copied = new Map<string, number>();
+let toSave: string | null = null, saving: ReturnType<typeof setTimeout> | undefined;
+function saveNow() {
+  clearTimeout(saving);
+  const id = toSave, b = id ? bundles.get(id) : undefined;
+  toSave = null;
+  if (id && b && !copied.has(id)) saveCopy(`e/${id}`, b);
+}
+/** Guarda la copia del evento. Con cambios seguidos solo se guarda el último, y al dejar la app no se espera. */
+function keepCopy(id: string) {
+  if (toSave !== id) saveNow();
+  toSave = id;
+  clearTimeout(saving);
+  saving = setTimeout(saveNow, 300);
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+export const copyDate = (eventId: string) => copied.get(eventId) ?? null;
 
 export function useSession() {
   const [session, setSession] = useState<Session | null>(lastSession ?? null);
   const [ready, setReady] = useState(lastSession !== undefined);
   useEffect(() => {
     const sb = supabase();
-    sb.auth.getSession().then(({ data }) => { lastSession = data.session; setSession(data.session); setReady(true); });
-    const { data } = sb.auth.onAuthStateChange((_e, s) => {
-      if (lastSession !== undefined && lastSession?.user.id !== s?.user.id) bundles.clear();
-      lastSession = s; setSession(s);
-    });
-    return () => data.subscription.unsubscribe();
+    // Sin conexión no se puede renovar una sesión caducada y Supabase dice que no hay ninguna: vale la guardada
+    let told = false;
+    const put = (x: Session | null) => {
+      told = true;
+      const s = x ?? storedSession();
+      if (lastSession !== undefined && lastSession?.user.id !== s?.user.id) { bundles.clear(); copied.clear(); }
+      lastSession = s; setSession(s); setReady(true);
+    };
+    sb.auth.getSession().then(({ data }) => put(data.session));
+    const { data } = sb.auth.onAuthStateChange((e, s) => { if (e === 'SIGNED_OUT') clearCopies(); put(s); });
+    // Renovarla puede tardar medio minuto en fallar. Al entrar se espera, porque puede llegar otra cuenta en el enlace
+    const t = lastSession === undefined && window.location.pathname !== '/login'
+      ? setTimeout(() => { if (!told && storedSession()) put(null); }, navigator.onLine ? 1000 : 0) : undefined;
+    return () => { clearTimeout(t); data.subscription.unsubscribe(); };
   }, []);
   return { session, user: session?.user ?? null, ready };
 }
@@ -39,10 +66,14 @@ export function useEvent(eventId: string) {
 
   const reload = useCallback(async () => {
     try {
-      const b = await loadBundle(supabase(), eventId);
-      if (!b) { bundles.delete(eventId); setBundle(null); setError('Evento no encontrado'); return; }
+      const b = await readWithCopy(`e/${eventId}`, () => loadBundle(supabase(), eventId), c => {
+        if (!c.data || bundles.has(eventId)) return;
+        copied.set(eventId, c.at); bundles.set(eventId, c.data); setBundle(c.data);
+      });
+      copied.delete(eventId);
+      if (!b) { bundles.delete(eventId); dropCopy(`e/${eventId}`); setBundle(null); setError('Evento no encontrado'); return; }
       setBundle(b); setError(null);
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { setError(loadError(e)); }
   }, [eventId]);
 
   useEffect(() => {
@@ -73,10 +104,18 @@ export function useEvent(eventId: string) {
     window.addEventListener('online', onShow);
     window.addEventListener(SENT, onSent);
     window.addEventListener(STALE, reload);
-    return () => { window.removeEventListener(SENT, onSent); window.removeEventListener(STALE, reload); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('online', onShow); sb.removeChannel(ch); };
+    // Mientras se ve la copia, se sigue intentando: el móvil puede decir que hay conexión sin que llegue nada
+    const retry = setInterval(() => { if (copied.has(eventId)) onShow(); }, 15000);
+    return () => { clearInterval(retry); window.removeEventListener(SENT, onSent); window.removeEventListener(STALE, reload); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('online', onShow); sb.removeChannel(ch); };
   }, [eventId, reload]);
 
-  useEffect(() => { if (bundle) bundles.set(bundle.event.id, bundle); }, [bundle]);
+  useEffect(() => {
+    if (!bundle) return;
+    const id = bundle.event.id;
+    bundles.set(id, bundle);
+    if (copied.has(id)) return;
+    keepCopy(id);
+  }, [bundle]);
   const view = useMemo(() => (bundle ? new EventView(bundle) : null), [bundle]);
   return { view, error, reload };
 }

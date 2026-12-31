@@ -3,17 +3,21 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { loadCircuit, loadMyCircuits, loadRiderStats, loadTeamEvents, type RiderStats } from '@/lib/actions';
 import { daysTo, featured, isLive, panelNotices, type Moment, type PanelEvent } from '@/lib/panel';
+import { loadError, readWithCopy, saveCopy } from '@/lib/device';
+import { keepEvent } from '@/lib/offline';
 import { nameKey, season } from '@/lib/season';
 import type { CircuitRow } from '@/lib/types';
 import { EventItem } from './event-item';
 import { Icon, type IconName } from './icons';
-import { problem } from './notices';
+import { copyNotice, problem } from './notices';
 import { Search } from './search';
 import { Header, Loading, MainTabs, Speed } from './ui';
 
 interface League { circuit: CircuitRow; done: number; total: number; leaders: { key: string; label: string; name: string; tied: boolean; points: number }[] }
 interface Data { userId: string; events: PanelEvent[]; riders: RiderStats[]; leagues: CircuitRow[]; league: League | null }
 let last: Data | null = null;
+/** Eventos que se dejan guardados sin abrirlos: los que están en marcha o son hoy o mañana. */
+const soon = (l: PanelEvent[]) => { const t = new Date().toLocaleDateString('sv'); return l.filter(e => !e.results_at && !e.imported && (isLive(e) || (!!e.starts_on && [0, 1].includes(daysTo(e.starts_on, t))))).slice(0, 3); };
 
 /** Quién va primero en cada categoría de una liga, con los resultados oficiales. */
 async function loadLeague(c: CircuitRow): Promise<League> {
@@ -26,12 +30,17 @@ async function loadLeague(c: CircuitRow): Promise<League> {
 export function Panel({ userId }: { userId: string }) {
   const [d, setD] = useState<Data | null>(last?.userId === userId ? last : null);
   const [error, setError] = useState<string | null>(null);
+  const [copyAt, setCopyAt] = useState<number | null>(null);
   const load = useCallback(async () => {
     try {
-      const [events, riders, leagues] = await Promise.all([loadTeamEvents(userId), loadRiderStats(userId), loadMyCircuits(userId)]);
-      last = { userId, events, riders, leagues, league: leagues[0] ? await loadLeague(leagues[0]) : null };
-      setD(last); setError(null);
-    } catch (e) { setError((e as Error).message); }
+      last = await readWithCopy<Data>('panel', async () => {
+        const [events, riders, leagues] = await Promise.all([loadTeamEvents(userId), loadRiderStats(userId), loadMyCircuits(userId)]);
+        return { userId, events, riders, leagues, league: leagues[0] ? await loadLeague(leagues[0]) : null };
+      }, c => { if (!last && c.data.userId === userId) { setD(c.data); setCopyAt(c.at); } });
+      setD(last); setError(null); setCopyAt(null);
+      saveCopy('panel', last, userId);
+      soon(last.events).forEach(e => keepEvent(e.id));
+    } catch (e) { setError(loadError(e)); }
   }, [userId]);
   useEffect(() => { load(); }, [load]);
   // Al volver a la app se pone al día; con algo en marcha, también cada medio minuto
@@ -39,15 +48,17 @@ export function Panel({ userId }: { userId: string }) {
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') load(); };
     document.addEventListener('visibilitychange', again);
+    window.addEventListener('online', again);
     const t = live ? setInterval(again, 30000) : undefined;
-    return () => { document.removeEventListener('visibilitychange', again); clearInterval(t); };
+    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('online', again); clearInterval(t); };
   }, [live, load]);
   if (!d) return <Loading home error={error} />;
 
   const today = new Date().toLocaleDateString('sv');
   const top = featured(d.events, today);
   const notices = panelNotices(d.events, d.riders, today);
-  if (error) notices.unshift(problem('no se ha podido actualizar. Lo que ves puede no estar al día.'));
+  if (copyAt) notices.unshift(copyNotice(copyAt));
+  else if (error) notices.unshift(problem('no se ha podido actualizar. Lo que ves puede no estar al día.'));
   const rest = d.events.filter(e => e.id !== top?.event.id);
   const next = rest.filter(e => !e.starts_on || e.starts_on >= today).reverse(), past = rest.filter(e => e.starts_on && e.starts_on < today);
   const clubs = new Set(d.riders.map(r => nameKey(r.club ?? '')).filter(Boolean)).size;
