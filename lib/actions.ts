@@ -31,6 +31,8 @@ export async function invite(eventId: string, email: string, role: Role, name: s
 }
 /** Invitados que aún no han creado su cuenta. */
 export async function loadInvites(eventId: string) { return ok(supabase().from('event_invites').select('id,event_id,email,role,display_name').eq('event_id', eventId).order('created_at')) as Promise<InviteRow[]>; }
+/** Email de cada persona del equipo. Solo devuelve algo al director. */
+export async function loadTeamEmails(eventId: string) { return ok(supabase().rpc('team_emails', { e: eventId })) as Promise<{ user_id: string; email: string }[]>; }
 export async function removeInvite(id: string) { await ok(supabase().from('event_invites').delete().eq('id', id)); }
 /** Envíos de los últimos 30 días, del más nuevo al más antiguo: al equipo o a quien se ha inscrito. */
 export async function loadEmails(eventId: string, kinds: ('invite' | 'member' | 'registration' | 'place')[]) {
