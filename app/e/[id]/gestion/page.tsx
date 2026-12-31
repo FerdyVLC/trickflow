@@ -6,7 +6,7 @@ import { useEvent, useSession } from '@/lib/hooks';
 import { DISCIPLINES, type EventView } from '@/lib/derive';
 import { resultsStale } from '@/lib/notices';
 import { emailState, regState, when } from '@/lib/registration';
-import { createCategory, deleteEvent, invite, loadEmails, loadInvites, loadLeaguesOf, loadResults, moveCategories, publishResults, removeInvite, removeMember, setInLeague, updateEvent } from '@/lib/actions';
+import { createCategory, deleteEvent, invite, loadEmails, loadInvites, loadLeaguesOf, loadResults, loadTeamEmails, moveCategories, publishResults, removeInvite, removeMember, setInLeague, updateEvent } from '@/lib/actions';
 import { Confirm, EventHeader, EventTabs, Loading, initials, run } from '@/components/ui';
 import { OfficialSetup } from '@/components/official';
 import { ShareSheet } from '@/components/share';
@@ -128,11 +128,11 @@ function Cats({ v }: { v: EventView }) {
 function Team({ v }: { v: EventView }) {
   const [f, setF] = useState({ email: '', name: '', role: 'judge' as Role });
   const ev = v.b.event;
-  const [wait, setWait] = useState<InviteRow[]>([]), [mails, setMails] = useState<EmailRow[]>([]);
+  const [wait, setWait] = useState<InviteRow[]>([]), [mails, setMails] = useState<EmailRow[]>([]), [team, setTeam] = useState<Map<string, string>>(new Map());
   const members = v.b.members.length;
-  const load = useCallback(() => Promise.all([loadInvites(ev.id), loadEmails(ev.id, ['invite'])]).then(([i, m]) => { setWait(i); setMails(m); }, () => undefined), [ev.id]);
+  const load = useCallback(() => Promise.all([loadInvites(ev.id), loadEmails(ev.id, ['invite', 'member']), loadTeamEmails(ev.id)]).then(([i, m, t]) => { setWait(i); setMails(m); setTeam(new Map(t.map(x => [x.user_id, x.email]))); }, () => undefined), [ev.id]);
   // El envío tarda unos segundos: se mira otra vez para enseñar si ha salido
-  const queued = wait.some(i => { const m = mails.find(x => x.to_email === i.email); return m && !m.sent_at && !m.failed_at; });
+  const queued = mails.some(m => !m.sent_at && !m.failed_at);
   useEffect(() => { load(); }, [load, members]);
   useEffect(() => { if (!queued) return; const t = setInterval(load, 5000); return () => clearInterval(t); }, [queued, load]);
   async function send(e: React.FormEvent) {
@@ -147,10 +147,9 @@ function Team({ v }: { v: EventView }) {
   }
   return <>
     <div className="sec"><h2>Jueces y equipo</h2><span className="sub">{v.panel.length} en el panel</span></div>
-    <div className="group">{v.b.members.map(m => (
-      <div key={m.user_id} className="item"><span className="av">{initials(m.display_name)}</span><span className="tx"><b>{m.display_name || 'Sin nombre'}</b><span className="sub">{ROLE_LABEL[m.role]}</span></span>
-        <button className="x" aria-label={`Quitar ${m.display_name}`} onClick={() => run(() => removeMember(ev.id, m.user_id))}><Icon n="close" /></button></div>
-    ))}</div>
+    <div className="group">{v.b.members.map(m => { const email = team.get(m.user_id), sent = mails.find(x => x.to_email === email); return (
+      <div key={m.user_id} className="item"><span className="av">{initials(m.display_name)}</span><span className="tx"><b>{m.display_name || 'Sin nombre'}</b><span className="sub">{ROLE_LABEL[m.role]}{email && ` · ${email}`}</span>{sent && <span className="sub">{emailState(sent)}</span>}</span>
+        <button className="x" aria-label={`Quitar ${m.display_name}`} onClick={() => run(() => removeMember(ev.id, m.user_id))}><Icon n="close" /></button></div>); })}</div>
     {wait.length > 0 && <><div className="sec"><h2>Invitados sin cuenta</h2></div>
       <div className="group">{wait.map(i => { const m = mails.find(x => x.to_email === i.email); return (
         <div key={i.id} className="item"><span className="tx"><b>{i.display_name || i.email}</b><span className="sub">{ROLE_LABEL[i.role]} · {i.email}</span>{m && <span className="sub">{emailState(m)}</span>}</span>
