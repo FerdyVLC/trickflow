@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Rubik } from 'next/font/google';
 import './globals.css';
-import { Outbox, Toaster } from '@/components/ui';
+import { Offline, Outbox, Toaster } from '@/components/ui';
 
 const body = Rubik({ subsets: ['latin'], variable: '--font-body', display: 'swap' });
 const logo = Rubik({ subsets: ['latin'], weight: '700', style: 'italic', variable: '--font-logo', display: 'swap' });
@@ -19,5 +19,5 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="es" className={`${body.variable} ${logo.variable}`}><body>{children}<Toaster /><Outbox /></body></html>;
+  return <html lang="es" className={`${body.variable} ${logo.variable}`}><body>{children}<Toaster /><Outbox /><Offline /></body></html>;
 }
